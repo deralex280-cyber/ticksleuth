@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TickSleuth</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1d2330;--muted:#5d6676;--line:#dde1e8;--accent:#2563eb;--ok:#15803d;--warn:#b45309;--crit:#b91c1c;--okbg:#dcfce7;--warnbg:#fef3c7;--critbg:#fee2e2;--chip:#eef1f6;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not(.light){--bg:#12151b;--card:#1b1f27;--fg:#e6e9ef;--muted:#9aa3b2;--line:#2c323d;--accent:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--crit:#f87171;--okbg:#12301f;--warnbg:#3a2c0b;--critbg:#3b1515;--chip:#262c37}}
+:root.dark{--bg:#12151b;--card:#1b1f27;--fg:#e6e9ef;--muted:#9aa3b2;--line:#2c323d;--accent:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--crit:#f87171;--okbg:#12301f;--warnbg:#3a2c0b;--critbg:#3b1515;--chip:#262c37}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:18px 28px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:20px}
+header .sub{color:var(--muted);font-size:13px}
+nav{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
+nav a{font-size:13px;color:var(--accent);text-decoration:none;background:var(--chip);padding:2px 10px;border-radius:12px}
+#theme{position:absolute;right:24px;top:18px;background:var(--chip);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+main{max-width:1280px;margin:0 auto;padding:20px 28px 60px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 22px;margin:18px 0}
+h2{margin:0 0 12px;font-size:18px}
+h3{margin:16px 0 8px;font-size:15px}
+.muted{color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.health{display:flex;align-items:center;gap:18px}
+.score{font-size:46px;font-weight:700;width:110px;height:110px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:8px solid var(--line)}
+.bar{height:10px;background:var(--chip);border-radius:5px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent)}
+.light{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
+.L-OK{background:var(--okbg);color:var(--ok)}.L-WARN{background:var(--warnbg);color:var(--warn)}.L-CRITICAL{background:var(--critbg);color:var(--crit)}
+.card{border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.prob{border-left:4px solid var(--line);padding:10px 14px;margin:10px 0;border-radius:6px;background:var(--bg)}
+.prob.CRITICAL{border-left-color:var(--crit)}.prob.WARN{border-left-color:var(--warn)}.prob.OK{border-left-color:var(--ok)}
+.prob dl{display:grid;grid-template-columns:110px 1fr;gap:3px 10px;margin:8px 0 0}
+.prob dt{color:var(--muted);font-weight:600}
+.prob dd{margin:0}
+.prob ol{margin:0;padding-left:20px}
+.warnbox{margin-top:6px;padding:6px 10px;border-radius:6px;background:var(--warnbg);color:var(--fg)}
+code,.mono{font-family:var(--mono);font-size:13px}
+.copy{cursor:pointer;border:1px solid var(--line);background:var(--chip);color:var(--fg);border-radius:5px;font-size:12px;padding:0 6px;margin-left:6px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:var(--card);cursor:pointer;user-select:none;white-space:nowrap}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+th[data-dir="asc"]::after{content:" ▲"}th[data-dir="desc"]::after{content:" ▼"}
+.tablewrap{max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+input.filter{padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);width:280px;margin-bottom:8px}
+svg text{fill:var(--muted);font-size:11px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+#flame{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:8px;font:12px var(--mono)}
+#flame div.fn{position:absolute;height:18px;line-height:18px;overflow:hidden;white-space:nowrap;padding:0 3px;border-right:1px solid var(--card);border-bottom:1px solid var(--card);color:#111;cursor:pointer}
+#flame div.fn:hover{filter:brightness(1.15)}
+#tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12.5px;box-shadow:0 4px 14px rgba(0,0,0,.2);display:none;z-index:20;max-width:520px}
+details.tree{margin-left:14px}
+details.tree summary{cursor:pointer;font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+.pill{display:inline-block;background:var(--chip);border-radius:10px;padding:0 8px;font-size:12px;margin:1px 2px}
+.kv{display:grid;grid-template-columns:200px 1fr;gap:4px 12px}
+.kv div:nth-child(odd){color:var(--muted)}
+.small{font-size:12.5px}
+@media print{header{position:static}#theme{display:none}.tablewrap{max-height:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">TickSleuth</h1>
+  <div class="sub" id="subtitle"></div>
+  <nav id="nav"></nav>
+  <button id="theme">◐</button>
+</header>
+<main id="main"></main>
+<div id="tip"></div>
+<script id="ticksleuth-data" type="application/json">/*__TICKSLEUTH_DATA__*/null</script>
+<script id="ticksleuth-i18n" type="application/json">/*__TICKSLEUTH_I18N__*/null</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById('ticksleuth-data').textContent);
+// Phase 10, Teil B: Beschriftungen in der Sprache des Vergleichs ({0}, {1} … = Werte)
+const I18N = JSON.parse(document.getElementById('ticksleuth-i18n').textContent) || {};
+const K = (k, ...a) => { let s = I18N[k] ?? k; a.forEach((v, i) => { s = s.split('{' + i + '}').join(v); }); return s; };
+const LOC = (I18N._lang || 'en_us').replace(/_([a-z0-9]+)$/, (m, r) => '-' + r.toUpperCase()); // "de_de" → "de-DE"
+document.documentElement.lang = LOC.slice(0, 2);
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v; else if (k === 'html') e.innerHTML = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== undefined && v !== null) e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+};
+const de = (v, d = 2) => (v === null || v === undefined || Number.isNaN(v)) ? '–' : Number(v).toLocaleString(LOC, {minimumFractionDigits: d, maximumFractionDigits: d});
+const pct = v => (v === null || v === undefined || Number.isNaN(v)) ? '–' : K('pct', Math.round(v * 100));
+const tip = $('#tip');
+function showTip(ev, html) { tip.innerHTML = html; tip.style.display = 'block'; moveTip(ev); }
+function moveTip(ev) { tip.style.left = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 10) + 'px'; tip.style.top = (ev.clientY + 14) + 'px'; }
+function hideTip() { tip.style.display = 'none'; }
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+function copyBtn(text, label = K('copy')) {
+  return el('button', {class: 'copy', title: text, onclick: () => { navigator.clipboard?.writeText(text); }}, label);
+}
+function coords(dim, x, y, z) {
+  if (!dim) return null;
+  const tp = `/execute in ${dim} run tp @s ${x} ${y + 1} ${z}`;
+  return el('span', {}, el('span', {class: 'mono'}, `${x} ${y} ${z}`), ' ', el('span', {class: 'muted small'}, dim.replace('minecraft:', '')), copyBtn(tp, K('tp_command')));
+}
+// Farbe je Mod (stabil über Namen); Vanilla grau, Java hell
+function modColor(mod) {
+  if (!mod || mod === 'minecraft') return '#b8bec9';
+  if (mod === 'java' || mod === 'lib') return '#dfe3ea';
+  if (mod === 'neoforge') return '#c9b6e4';
+  let h = 0; for (const c of mod) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return `hsl(${h % 360} 70% 68%)`;
+}
+// Sortierbare, filterbare Tabelle
+function table(cols, rows, {filter = false, initial = null, max = 0} = {}) {
+  const wrap = el('div');
+  const input = filter ? el('input', {class: 'filter', placeholder: K('filter')}) : null;
+  if (input) wrap.append(input);
+  const tw = el('div', {class: 'tablewrap'});
+  const t = el('table');
+  const thead = el('thead'); const tr = el('tr'); thead.append(tr);
+  const tbody = el('tbody');
+  t.append(thead, tbody); tw.append(t); wrap.append(tw);
+  let sortCol = initial ? initial[0] : -1, dir = initial ? initial[1] : 'desc';
+  cols.forEach((c, i) => {
+    const th = el('th', {class: c.num ? 'num' : ''}, c.t);
+    if (c.title) th.title = c.title;
+    th.addEventListener('click', () => { dir = sortCol === i && dir === 'desc' ? 'asc' : 'desc'; sortCol = i; render(); });
+    tr.append(th);
+  });
+  function render() {
+    const q = input ? input.value.toLowerCase() : '';
+    let rs = rows.filter(r => !q || cols.some(c => String(c.v(r) ?? '').toLowerCase().includes(q)));
+    if (sortCol >= 0) {
+      const c = cols[sortCol];
+      const key = c.s || c.v;
+      rs = rs.slice().sort((a, b) => { const x = key(a), y = key(b); const r = (typeof x === 'number' && typeof y === 'number') ? x - y : String(x ?? '').localeCompare(String(y ?? ''), LOC); return dir === 'asc' ? r : -r; });
+    }
+    if (max) rs = rs.slice(0, max);
+    tbody.replaceChildren(...rs.map(r => el('tr', {}, cols.map(c => { const v = c.r ? c.r(r) : c.v(r); return el('td', {class: c.num ? 'num' : ''}, v instanceof Node ? v : (v ?? '–')); }))));
+    [...tr.children].forEach((th, i) => th.dataset.dir = i === sortCol ? dir : '');
+  }
+  input?.addEventListener('input', render);
+  render();
+  return wrap;
+}
+function section(id, title, ...content) {
+  $('#nav').append(el('a', {href: '#' + id}, title));
+  const s = el('section', {id}, el('h2', {}, title), ...content);
+  $('#main').append(s);
+  return s;
+}
+$('#theme').addEventListener('click', () => {
+  const r = document.documentElement; const dark = r.classList.contains('dark') || (!r.classList.contains('light') && matchMedia('(prefers-color-scheme: dark)').matches);
+  r.classList.toggle('dark', !dark); r.classList.toggle('light', dark);
+});
+
+const A = D.a, B = D.b;
+const fmtTime = s => s ? new Date(s).toLocaleString(LOC) : '?';
+document.title = K('cmp_title') + ' ' + A.file + ' → ' + B.file;
+$('#title').textContent = K('cmp_title');
+$('#theme').title = K('theme');
+$('#subtitle').textContent = K('cmp_subtitle', A.kindName, fmtTime(A.start), B.kindName, fmtTime(B.start));
+// Status-Kennungen (seit Teil B englisch; ältere Vergleiche deutsch)
+const ST_ALIAS = {besser: 'better', verschwunden: 'gone', schlechter: 'worse', neu: 'new', gleich: 'same'};
+const stId = s => ST_ALIAS[s] || s;
+const ST = {better: 'var(--ok)', gone: 'var(--ok)', worse: 'var(--crit)', new: 'var(--crit)', same: 'var(--muted)'};
+const STL = {better: K('st_better'), gone: K('st_gone'), worse: K('st_worse'), new: K('st_new'), same: K('st_same')};
+const stEl = s => el('span', {class: 'light', style: `color:${ST[stId(s)]};background:var(--chip)`}, STL[stId(s)] || s);
+const delta = (a, b, d = 1, unit = '', lowerBetter = true) => {
+  if (a === null || a === undefined || b === null || b === undefined) return '–';
+  const diff = b - a; const good = lowerBetter ? diff < 0 : diff > 0;
+  return el('span', {}, `${de(a, d)} → `, el('b', {}, de(b, d) + unit), ' ', el('span', {style: `color:${Math.abs(diff) < 1e-9 ? 'var(--muted)' : good ? 'var(--ok)' : 'var(--crit)'}`}, `(${diff > 0 ? '+' : ''}${de(diff, d)})`));
+};
+const clock = s => s.clock ? K('cmp_clock', s.clock, s.dayPhaseLabel || s.dayPhase || '') : '–';
+(function () {
+  const rows = [[K('cmp_kind'), A.kindName, B.kindName], [K('cmp_time'), fmtTime(A.start), fmtTime(B.start)], [K('cmp_duration'), A.durationSeconds + ' s', B.durationSeconds + ' s']];
+  if (A.clock || B.clock) rows.push([K('cmp_game_time'), clock(A), clock(B)]);
+  const g = el('div', {class: 'grid'});
+  g.append(el('div', {class: 'card'}, el('b', {}, K('cmp_result')), el('p', {}, D.verdict)));
+  const kv = el('div', {class: 'kv'});
+  if (A.health !== undefined && B.health !== undefined) kv.append(el('div', {}, K('health')), el('div', {}, delta(A.health, B.health, 0, '', false)));
+  if (A.side === 'Server') {
+    kv.append(el('div', {}, K('cmp_avg_mspt')), el('div', {}, delta(A.avgMspt, B.avgMspt, 1, ' ms')));
+    kv.append(el('div', {}, K('cmp_baseline')), el('div', {}, delta(A.baselineMspt, B.baselineMspt, 1, ' ms')));
+    kv.append(el('div', {}, K('longest_tick')), el('div', {}, delta(A.maxTickMs, B.maxTickMs, 0, ' ms')));
+    kv.append(el('div', {}, K('cmp_ticking_chunks')), el('div', {}, `${A.tickingChunks} → ${B.tickingChunks}`));
+    kv.append(el('div', {}, 'Entities'), el('div', {}, `${A.entities} → ${B.entities}`));
+  } else {
+    kv.append(el('div', {}, K('avg_fps')), el('div', {}, delta(A.avgFps, B.avgFps, 0, '', false)));
+  }
+  g.append(el('div', {class: 'card'}, el('b', {}, K('cmp_figures')), kv));
+  g.append(el('div', {class: 'card'}, el('b', {}, K('lag_types')), el('div', {class: 'small'}, K('cmp_before', (A.lagTypes || []).join(' · '))), el('div', {class: 'small'}, K('cmp_after', (B.lagTypes || []).join(' · ')))));
+  const s = section('result', K('sec_summary'), g, el('div', {class: 'small muted'}, rows.map(r => `${r[0]}: ${r[1]} → ${r[2]}`).join(' · ')));
+  if (D.warnings && D.warnings.length) s.append(el('h3', {}, K('cmp_comparability')), ...D.warnings.map(w => el('div', {class: 'warnbox'}, '⚠ ', w)));
+  else s.append(el('p', {style: 'color:var(--ok)'}, '✔ ' + K('cmp_comparable')));
+})();
+if (D.mods && D.mods.length) section('mods', K('cmp_mods_title'), table([
+  {t: K('cmp_status'), v: m => STL[stId(m.status)] || m.status, r: m => stEl(m.status)}, {t: 'Mod', v: m => m.name}, {t: K('cmp_col_before'), num: 1, v: m => m.a, r: m => de(m.a)},
+  {t: K('cmp_col_after'), num: 1, v: m => m.b, r: m => de(m.b)}, {t: K('cmp_change'), num: 1, v: m => m.delta, s: m => Math.abs(m.delta), r: m => el('span', {style: `color:${ST[stId(m.status)]}`}, (m.delta > 0 ? '+' : '') + de(m.delta))}],
+  D.mods, {filter: true, initial: [4, 'desc']}), el('p', {class: 'muted small'}, K('cmp_mods_note')));
+if (D.hotspots && D.hotspots.length) section('hotspots', K('hotspots'), table([
+  {t: K('cmp_status'), v: h => STL[stId(h.status)] || h.status, r: h => stEl(h.status)}, {t: K('col_location'), v: h => `${h.x} ${h.y} ${h.z}`, r: h => el('span', {class: 'mono'}, h.x === undefined ? '(' + K('cmp_location_removed') + ') ' : `${h.x} ${h.y} ${h.z} `, el('span', {class: 'muted'}, h.dimension.replace('minecraft:', '')))},
+  {t: K('col_cause'), v: h => h.label}, {t: K('cmp_col_before_ms'), num: 1, v: h => h.a, r: h => de(h.a)}, {t: K('cmp_col_after_ms'), num: 1, v: h => h.b, r: h => de(h.b)},
+  {t: K('col_instances'), v: h => `${h.aInstances === undefined ? '–' : de(h.aInstances, 0)} → ${h.bInstances === undefined ? '–' : de(h.bInstances, 0)}`}],
+  D.hotspots, {initial: [4, 'desc']}), el('p', {class: 'muted small'}, K('cmp_hotspots_note')));
+(function () {
+  const parts = [];
+  for (const [k, t] of [['modsAdded', K('cmp_added')], ['modsRemoved', K('cmp_removed')], ['modsUpdated', K('cmp_updated')]])
+    if (D[k] && D[k].length) parts.push(el('h3', {}, `${t} (${D[k].length})`), el('div', {}, D[k].map(m => el('span', {class: 'pill mono'}, m))));
+  section('modlist', K('cmp_modlist'), ...(parts.length ? parts : [el('p', {class: 'muted'}, K('cmp_modlist_same'))]));
+})();
+</script>
+</body>
+</html>

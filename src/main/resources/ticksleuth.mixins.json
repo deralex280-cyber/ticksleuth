@@ -1,0 +1,33 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "de.ticksleuth.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "de.ticksleuth.mixin.TickSleuthMixinPlugin",
+  "mixins": [
+    "BlockEntityTickMixin",
+    "BlockStateTickMixin",
+    "FluidStateTickMixin",
+    "PlacedFeatureMixin",
+    "StructureStartMixin",
+    "StructureGenerateMixin",
+    "ChunkSerializerMixin",
+    "MobBehaviorMixin",
+    "MobGateBehaviorMixin",
+    "MobOneShotMixin",
+    "MobSensorMixin",
+    "MobBrainMixin",
+    "MobGoalSelectorMixin",
+    "MobWrappedGoalMixin",
+    "MobPathNavigationMixin",
+    "MobPathFinderMixin"
+  ],
+  "client": [
+    "RenderBlockEntityMixin",
+    "RenderEntityMixin",
+    "RenderParticleMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

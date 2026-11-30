@@ -1,0 +1,1 @@
+Automatic lag profiler: detects when and why your game or server lags and which mod, mob farm or chunk causes it – with clear recommendations.

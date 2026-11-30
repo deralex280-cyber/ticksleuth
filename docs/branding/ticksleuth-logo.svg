@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>TickSleuth</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22304a"/>
+      <stop offset="1" stop-color="#121926"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2b3d5c"/>
+      <stop offset="1" stop-color="#162133"/>
+    </linearGradient>
+    <linearGradient id="handle" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6b74a"/>
+      <stop offset="1" stop-color="#d9822b"/>
+    </linearGradient>
+    <clipPath id="lens">
+      <circle cx="214" cy="214" r="124"/>
+    </clipPath>
+  </defs>
+  <!-- Hintergrund -->
+  <rect x="0" y="0" width="512" height="512" rx="104" fill="url(#bg)"/>
+  <!-- Griff -->
+  <line x1="318" y1="318" x2="430" y2="430" stroke="#0b0f17" stroke-width="70" stroke-linecap="round" opacity="0.35"/>
+  <line x1="312" y1="312" x2="424" y2="424" stroke="url(#handle)" stroke-width="58" stroke-linecap="round"/>
+  <!-- Glas -->
+  <circle cx="214" cy="214" r="124" fill="url(#glass)"/>
+  <g clip-path="url(#lens)">
+    <!-- Raster im Glas -->
+    <g stroke="#3a4f72" stroke-width="3" opacity="0.7">
+      <line x1="90" y1="164" x2="338" y2="164"/>
+      <line x1="90" y1="214" x2="338" y2="214"/>
+      <line x1="90" y1="264" x2="338" y2="264"/>
+    </g>
+    <!-- Herzschlag: ruhig, dann der Ausschlag (Lag) in Rot -->
+    <polyline points="84,214 124,214 140,196 156,232 170,214 196,214" fill="none" stroke="#4ade80" stroke-width="16"
+              stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="196,214 214,120 236,300 254,214" fill="none" stroke="#f87171" stroke-width="16"
+              stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="254,214 276,214 290,200 304,226 316,214 344,214" fill="none" stroke="#4ade80" stroke-width="16"
+              stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <!-- Fassung -->
+  <circle cx="214" cy="214" r="124" fill="none" stroke="#e8eef7" stroke-width="30"/>
+  <!-- Glanzlicht -->
+  <path d="M 140 150 A 96 96 0 0 1 196 112" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" opacity="0.35"/>
+</svg>

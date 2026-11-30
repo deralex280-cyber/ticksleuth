@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TickSleuth performance report</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1d2330;--muted:#5d6676;--line:#dde1e8;--accent:#2563eb;--ok:#15803d;--warn:#b45309;--crit:#b91c1c;--okbg:#dcfce7;--warnbg:#fef3c7;--critbg:#fee2e2;--chip:#eef1f6;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not(.light){--bg:#12151b;--card:#1b1f27;--fg:#e6e9ef;--muted:#9aa3b2;--line:#2c323d;--accent:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--crit:#f87171;--okbg:#12301f;--warnbg:#3a2c0b;--critbg:#3b1515;--chip:#262c37}}
+:root.dark{--bg:#12151b;--card:#1b1f27;--fg:#e6e9ef;--muted:#9aa3b2;--line:#2c323d;--accent:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--crit:#f87171;--okbg:#12301f;--warnbg:#3a2c0b;--critbg:#3b1515;--chip:#262c37}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:18px 28px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:20px}
+header .sub{color:var(--muted);font-size:13px}
+nav{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
+nav a{font-size:13px;color:var(--accent);text-decoration:none;background:var(--chip);padding:2px 10px;border-radius:12px}
+#theme{position:absolute;right:24px;top:18px;background:var(--chip);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+main{max-width:1280px;margin:0 auto;padding:20px 28px 60px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 22px;margin:18px 0}
+h2{margin:0 0 12px;font-size:18px}
+h3{margin:16px 0 8px;font-size:15px}
+.muted{color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.health{display:flex;align-items:center;gap:18px}
+.score{font-size:46px;font-weight:700;width:110px;height:110px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:8px solid var(--line)}
+.bar{height:10px;background:var(--chip);border-radius:5px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent)}
+.light{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
+.L-OK{background:var(--okbg);color:var(--ok)}.L-WARN{background:var(--warnbg);color:var(--warn)}.L-CRITICAL{background:var(--critbg);color:var(--crit)}
+.card{border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.prob{border-left:4px solid var(--line);padding:10px 14px;margin:10px 0;border-radius:6px;background:var(--bg)}
+.prob.CRITICAL{border-left-color:var(--crit)}.prob.WARN{border-left-color:var(--warn)}.prob.OK{border-left-color:var(--ok)}
+.prob dl{display:grid;grid-template-columns:110px 1fr;gap:3px 10px;margin:8px 0 0}
+.prob dt{color:var(--muted);font-weight:600}
+.prob dd{margin:0}
+.prob ol{margin:0;padding-left:20px}
+.warnbox{margin-top:6px;padding:6px 10px;border-radius:6px;background:var(--warnbg);color:var(--fg)}
+code,.mono{font-family:var(--mono);font-size:13px}
+.copy{cursor:pointer;border:1px solid var(--line);background:var(--chip);color:var(--fg);border-radius:5px;font-size:12px;padding:0 6px;margin-left:6px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:var(--card);cursor:pointer;user-select:none;white-space:nowrap}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+th[data-dir="asc"]::after{content:" ▲"}th[data-dir="desc"]::after{content:" ▼"}
+.tablewrap{max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+input.filter{padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);width:280px;margin-bottom:8px}
+svg text{fill:var(--muted);font-size:11px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+#flame{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:8px;font:12px var(--mono)}
+#flame div.fn{position:absolute;height:18px;line-height:18px;overflow:hidden;white-space:nowrap;padding:0 3px;border-right:1px solid var(--card);border-bottom:1px solid var(--card);color:#111;cursor:pointer}
+#flame div.fn:hover{filter:brightness(1.15)}
+#tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12.5px;box-shadow:0 4px 14px rgba(0,0,0,.2);display:none;z-index:20;max-width:520px}
+details.tree{margin-left:14px}
+details.tree summary{cursor:pointer;font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+.pill{display:inline-block;background:var(--chip);border-radius:10px;padding:0 8px;font-size:12px;margin:1px 2px}
+.kv{display:grid;grid-template-columns:200px 1fr;gap:4px 12px}
+.kv div:nth-child(odd){color:var(--muted)}
+.small{font-size:12.5px}
+@media print{header{position:static}#theme{display:none}.tablewrap{max-height:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">TickSleuth performance report for mod authors</h1>
+  <div class="sub" id="subtitle"></div>
+  <nav id="nav"></nav>
+  <button id="theme" title="Light/dark">◐</button>
+</header>
+<main id="main"></main>
+<div id="tip"></div>
+<script id="ticksleuth-data" type="application/json">/*__TICKSLEUTH_DATA__*/null</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById('ticksleuth-data').textContent);
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v; else if (k === 'html') e.innerHTML = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== undefined && v !== null) e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+};
+const de = (v, d = 2) => (v === null || v === undefined || Number.isNaN(v)) ? '–' : Number(v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
+const pct = v => (v === null || v === undefined || Number.isNaN(v)) ? '–' : Math.round(v * 100) + '%';
+const LIGHT = {OK: 'OK', WARN: 'Notable', CRITICAL: 'Critical'};
+const CONF = {CERTAIN: 'confirmed', LIKELY: 'likely', SUSPECTED: 'suspected'};
+const KIND = {INEFFICIENT: 'inefficient', TOO_MANY: 'too many', SPIKES: 'only in spikes', EXPECTED: 'normal and expected', GENERAL: 'general load'};
+const lightEl = l => el('span', {class: 'light L-' + l}, LIGHT[l] || l);
+const tip = $('#tip');
+function showTip(ev, html) { tip.innerHTML = html; tip.style.display = 'block'; moveTip(ev); }
+function moveTip(ev) { tip.style.left = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 10) + 'px'; tip.style.top = (ev.clientY + 14) + 'px'; }
+function hideTip() { tip.style.display = 'none'; }
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+function copyBtn(text, label = 'kopieren') {
+  return el('button', {class: 'copy', title: text, onclick: () => { navigator.clipboard?.writeText(text); }}, label);
+}
+function coords(dim, x, y, z) {
+  if (!dim) return null;
+  const tp = `/execute in ${dim} run tp @s ${x} ${y + 1} ${z}`;
+  return el('span', {}, el('span', {class: 'mono'}, `${x} ${y} ${z}`), ' ', el('span', {class: 'muted small'}, dim.replace('minecraft:', '')), copyBtn(tp, 'TP-Befehl'));
+}
+// Farbe je Mod (stabil über Namen); Vanilla grau, Java hell
+function modColor(mod) {
+  if (!mod || mod === 'minecraft') return '#b8bec9';
+  if (mod === 'java' || mod === 'lib') return '#dfe3ea';
+  if (mod === 'neoforge') return '#c9b6e4';
+  let h = 0; for (const c of mod) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return `hsl(${h % 360} 70% 68%)`;
+}
+// Sortierbare, filterbare Tabelle
+function table(cols, rows, {filter = false, initial = null, max = 0} = {}) {
+  const wrap = el('div');
+  const input = filter ? el('input', {class: 'filter', placeholder: 'Filter …'}) : null;
+  if (input) wrap.append(input);
+  const tw = el('div', {class: 'tablewrap'});
+  const t = el('table');
+  const thead = el('thead'); const tr = el('tr'); thead.append(tr);
+  const tbody = el('tbody');
+  t.append(thead, tbody); tw.append(t); wrap.append(tw);
+  let sortCol = initial ? initial[0] : -1, dir = initial ? initial[1] : 'desc';
+  cols.forEach((c, i) => {
+    const th = el('th', {class: c.num ? 'num' : ''}, c.t);
+    if (c.title) th.title = c.title;
+    th.addEventListener('click', () => { dir = sortCol === i && dir === 'desc' ? 'asc' : 'desc'; sortCol = i; render(); });
+    tr.append(th);
+  });
+  function render() {
+    const q = input ? input.value.toLowerCase() : '';
+    let rs = rows.filter(r => !q || cols.some(c => String(c.v(r) ?? '').toLowerCase().includes(q)));
+    if (sortCol >= 0) {
+      const c = cols[sortCol];
+      const key = c.s || c.v;
+      rs = rs.slice().sort((a, b) => { const x = key(a), y = key(b); const r = (typeof x === 'number' && typeof y === 'number') ? x - y : String(x ?? '').localeCompare(String(y ?? ''), 'en'); return dir === 'asc' ? r : -r; });
+    }
+    if (max) rs = rs.slice(0, max);
+    tbody.replaceChildren(...rs.map(r => el('tr', {}, cols.map(c => { const v = c.r ? c.r(r) : c.v(r); return el('td', {class: c.num ? 'num' : ''}, v instanceof Node ? v : (v ?? '–')); }))));
+    [...tr.children].forEach((th, i) => th.dataset.dir = i === sortCol ? dir : '');
+  }
+  input?.addEventListener('input', render);
+  render();
+  return wrap;
+}
+function section(id, title, ...content) {
+  $('#nav').append(el('a', {href: '#' + id}, title));
+  const s = el('section', {id}, el('h2', {}, title), ...content);
+  $('#main').append(s);
+  return s;
+}
+$('#theme').addEventListener('click', () => {
+  const r = document.documentElement; const dark = r.classList.contains('dark') || (!r.classList.contains('light') && matchMedia('(prefers-color-scheme: dark)').matches);
+  r.classList.toggle('dark', !dark); r.classList.toggle('light', dark);
+});
+
+const M = D.mod || {}, E = D.environment || {}, C = D.cost || {}, R = D.rating, X = D.measurement || {};
+const en = (v, d = 3) => (v === null || v === undefined) ? '–' : Number(v).toLocaleString('en-US', {maximumFractionDigits: d});
+document.title = `Performance report: ${M.name} (${M.id} ${M.version})`;
+$('#subtitle').textContent = `${D.generatedBy} · ${new Date(D.generated).toLocaleString('en-US')} · ${D.privacy}`;
+const kv = pairs => el('div', {class: 'kv'}, pairs.filter(p => p[1] !== undefined && p[1] !== null).flatMap(([k, v]) => [el('div', {}, k), el('div', {}, v)]));
+section('summary', 'Summary', el('div', {class: 'grid'},
+  el('div', {class: 'card'}, el('b', {}, 'Mod'), kv([['ID', M.id], ['Name', M.name], ['Version', M.version]])),
+  el('div', {class: 'card'}, el('b', {}, 'Cost (' + C.unit + ')'), kv([['caused', el('b', {}, en(C.caused))], ['share of thread time', en(C.shareOfThreadTime * 100, 1) + '%'],
+    ['instrumented', en(C.instrumented)], ['sampler self', en(C.samplerSelf)], ['sampler total (incl. callees)', en(C.samplerTotalInclCallees)], ['via Mixin', en(C.samplerViaMixin)], ['wrapped (pass-through)', en(C.samplerWrappedPassThrough)]])),
+  el('div', {class: 'card'}, el('b', {}, 'Measurement'), kv([['type', X.type], ['thread', X.thread], ['duration', X.durationSeconds + ' s'], ['avg ms', en(X.avgMsPerTick ?? X.avgMsPerFrame, 2)],
+    ['normal MSPT of this world', X.normalMsptOfThisWorld], ['sampler', X.sampler]].concat(R ? [['rating', `${R.light} · ${R.kind} · ${R.confidence}`]] : [])))),
+  el('p', {class: 'muted small'}, C.explanation));
+section('environment', 'Environment', kv([['Minecraft / NeoForge', `${E.minecraft} / ${E.neoforge}`], ['Java', E.java], ['GC', E.gc], ['OS', E.os], ['CPU', `${E.cpu} (${E.cpuThreads} threads)`],
+  ['RAM / heap', `${E.ramGb} GB / ${E.heapMaxGb} GB`], ['Mods installed', E.modCount], ['Side', E.side]]));
+if (D.topMethods && D.topMethods.length) section('methods', 'Most expensive methods', table([{t: 'Method', v: m => m.method, r: m => el('span', {class: 'mono'}, m.method)}, {t: 'ms per ' + (C.unit || '').replace('ms per ', ''), num: 1, v: m => m.msPerTick ?? m.msPerFrame, r: m => en(m.msPerTick ?? m.msPerFrame)}], D.topMethods, {initial: [1, 'desc']}));
+if (D.ownTypes && D.ownTypes.length) section('types', 'Entity / block entity / block types of this mod', table([{t: 'ID', v: t => t.id}, {t: 'Category', v: t => t.category}, {t: 'ms/tick', num: 1, v: t => t.msPerTick, r: t => en(t.msPerTick)},
+  {t: 'instances/tick', num: 1, v: t => t.instancesPerTick, r: t => en(t.instancesPerTick, 1)}, {t: 'µs/instance', num: 1, v: t => t.microsPerInstance, r: t => en(t.microsPerInstance, 1)}, {t: 'max single tick ms', num: 1, v: t => t.maxSingleTickMs, r: t => en(t.maxSingleTickMs, 2)}], D.ownTypes, {initial: [2, 'desc']}));
+if (D.mixinMethodsSeen && D.mixinMethodsSeen.length) section('mixins', 'Mixin methods of this mod seen in samples', el('div', {}, D.mixinMethodsSeen.map(m => el('div', {class: 'mono small'}, m))));
+if (D.hotPaths && D.hotPaths.length) {
+  const render = (n, depth) => {
+    const label = `${en(n.percent, 2)}%  ${n.frame}  [${n.mod}]${n.selfPercent ? '  self ' + en(n.selfPercent, 2) + '%' : ''}`;
+    if (!n.children) return el('div', {class: 'mono small', style: 'margin-left:14px'}, label);
+    const d = el('details', {class: 'tree', open: depth < 2 ? '' : null}, el('summary', {}, label), n.children.map(c => render(c, depth + 1)));
+    return d;
+  };
+  section('callpaths', 'Hot call paths (sampled)', el('p', {class: 'muted small'}, D.hotPathsNote), ...D.hotPaths.map(p => el('div', {class: 'card', style: 'margin:8px 0'},
+    el('div', {class: 'small muted mono'}, (p.callers || []).join(' → ') + ' →'), render(p.tree, 0))));
+}
+if (D.levelTickEventHandlersMsPerTick !== undefined) section('handlers', 'LevelTickEvent handlers', el('p', {}, `${en(D.levelTickEventHandlersMsPerTick)} ms per server tick across all dimensions (handlers also run in dimensions without players).`));
+if (D.worldgen) section('worldgen', 'World generation (' + D.worldgenSeconds + ' s window, CPU time on all threads)', table([{t: 'Kind', v: w => w.kind}, {t: 'ID', v: w => w.id}, {t: 'calls', num: 1, v: w => w.calls},
+  {t: 'total CPU ms', num: 1, v: w => w.totalCpuMs, r: w => en(w.totalCpuMs, 0)}, {t: 'avg ms', num: 1, v: w => w.avgMs, r: w => en(w.avgMs, 2)}, {t: 'max ms', num: 1, v: w => w.maxMs, r: w => en(w.maxMs, 2)}], D.worldgen, {initial: [3, 'desc']}));
+</script>
+</body>
+</html>

@@ -1,0 +1,189 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+tasks.named('wrapper', Wrapper).configure {
+    distributionType = Wrapper.DistributionType.BIN
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+// Minecraft 1.21.1 läuft mit Java 21 – die Mod muss also für Java 21 kompiliert werden.
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+// Quellordner src/devtest: Testhilfen, die nur runClient/runServer laden (die jar-Task packt nur sourceSets.main)
+sourceSets {
+    devtest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+neoForge {
+    version = project.neo_version
+
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+
+    runs {
+        client {
+            client()
+        }
+
+        server {
+            server()
+            programArgument '--nogui'
+            // Eigener Ordner, damit Client und Server gleichzeitig laufen können (getrennte Logs/Welten).
+            gameDirectory = project.file('run-server')
+        }
+
+        configureEach {
+            // Mixin-Debug: zeigt beim Start an, welche Mixins angewendet werden.
+            systemProperty 'mixin.debug.verbose', 'false'
+            systemProperty 'forge.logging.markers', ''
+            logLevel = org.slf4j.event.Level.INFO
+            // Etwas mehr Heap für Tests mit vielen Entities/Chunks.
+            jvmArgument '-Xmx4G'
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+            // Entwickler-Testhilfen (UI-Testtreiber): nur in den Dev-Läufen, nicht in der Release-JAR
+            sourceSet(sourceSets.devtest)
+        }
+    }
+}
+
+
+// Minecraft/NeoForge-Klassen auch für src/devtest
+neoForge.addModdingDependenciesTo(sourceSets.devtest)
+
+dependencies {
+    // Keine externen Bibliotheken: OSHI/JNA bringt Minecraft selbst mit (wird in Phase 2 verifiziert).
+}
+
+// Ersetzt ${...}-Platzhalter in neoforge.mods.toml durch Werte aus gradle.properties.
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            mod_authors            : mod_authors,
+            mod_source_url         : mod_source_url,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    filteringCharset = 'UTF-8'
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+// Teil C: Lizenztext (MPL-2.0) mit in die JAR
+tasks.named('jar', Jar).configure {
+    from(rootProject.file('LICENSE')) {
+        rename { "LICENSE_ticksleuth.txt" }
+        into 'META-INF'
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-Xlint:unchecked'
+}
+
+tasks.withType(ProcessResources).configureEach {
+    filteringCharset = 'UTF-8'
+}
+
+// ---------------------------------------------------------------------------------------------
+// deployModpack: baut die Mod und kopiert NUR ticksleuth-*.jar in den mods-Ordner des Test-Modpacks (entfernt alte
+//   ticksleuth-*.jar und die Vorgängerversion laglens-*.jar).
+//   gradlew.bat deployModpack                      (Ordner aus gradle.properties: modpack_dir)
+//   gradlew.bat deployModpack -Pmodpack_dir="..."  (anderer Instanz-Ordner)
+// Bricht ab, wenn das Modpack läuft (JAR gesperrt). Andere Dateien werden nie angefasst.
+// ---------------------------------------------------------------------------------------------
+abstract class DeployModpackTask extends DefaultTask {
+
+    /** Die frisch gebaute Mod-JAR (Ausgabe der jar-Task). */
+    @InputFile
+    abstract RegularFileProperty getModJar()
+
+    /** Instanz-Ordner des Modpacks (enthält mods/). */
+    @Input
+    abstract Property<String> getModpackDir()
+
+    @TaskAction
+    void deploy() {
+        def jar = getModJar().get().asFile.toPath()
+        def modsDir = java.nio.file.Paths.get(getModpackDir().get()).resolve('mods')
+        if (!java.nio.file.Files.isDirectory(modsDir)) {
+            throw new GradleException("mods-Ordner nicht gefunden: ${modsDir}\n" +
+                    "Pfad in gradle.properties (modpack_dir) prüfen oder -Pmodpack_dir=\"...\" angeben.")
+        }
+
+        // Nur Dateien nach dem Muster ticksleuth-*.jar gelten als alte TickSleuth-Versionen – dazu laglens-*.jar, der Name
+        // der Vorgängerversion (sonst liefen nach der Umbenennung beide Mods gleichzeitig).
+        def pattern = ~/^(ticksleuth|laglens)-.*\.jar$/
+        List<java.nio.file.Path> old = []
+        modsDir.toFile().listFiles().each { f ->
+            if (f.isFile() && f.name ==~ pattern) {
+                old << f.toPath()
+            }
+        }
+
+        // Läuft das Modpack? Java öffnet JARs unter Windows mit Lösch-Freigabe – ein Kopierversuch
+        // würde daher evtl. NICHT scheitern. Deshalb exklusiv öffnen (nur lesen, ändert nichts):
+        // Hält ein anderer Prozess die Datei offen, schlägt das fehl.
+        def probe = old.isEmpty() ? findAnyJar(modsDir) : old
+        probe.each { p ->
+            try {
+                java.nio.channels.FileChannel.open(p, java.nio.file.StandardOpenOption.READ,
+                        com.sun.nio.file.ExtendedOpenOption.NOSHARE_READ,
+                        com.sun.nio.file.ExtendedOpenOption.NOSHARE_WRITE,
+                        com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE).close()
+            } catch (IOException e) {
+                throw new GradleException("Abbruch: ${p.fileName} ist gesperrt – das Modpack läuft vermutlich gerade.\n" +
+                        "Bitte Minecraft beenden und 'gradlew.bat deployModpack' erneut ausführen. Es wurde nichts verändert.")
+            }
+        }
+
+        def target = modsDir.resolve(jar.fileName.toString())
+        java.nio.file.Files.copy(jar, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        old.findAll { it.fileName.toString() != target.fileName.toString() }.each { p ->
+            java.nio.file.Files.delete(p)
+            logger.lifecycle("Alte Version entfernt: ${p.fileName}")
+        }
+        logger.lifecycle("TickSleuth installiert: ${target}")
+    }
+
+    private static List<java.nio.file.Path> findAnyJar(java.nio.file.Path modsDir) {
+        def jars = modsDir.toFile().listFiles().findAll { it.isFile() && it.name.endsWith('.jar') }
+        return jars.isEmpty() ? [] : [jars.first().toPath()]
+    }
+}
+
+tasks.register('deployModpack', DeployModpackTask) {
+    group = 'ticksleuth'
+    description = 'Baut TickSleuth und ersetzt ticksleuth-*.jar (bzw. die alte laglens-*.jar) im mods-Ordner des Test-Modpacks (nur diese Dateien).'
+    modJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    modpackDir = providers.gradleProperty('modpack_dir')
+    // Immer ausführen (Zielordner liegt außerhalb des Projekts, Gradle kann ihn nicht verfolgen).
+    outputs.upToDateWhen { false }
+}

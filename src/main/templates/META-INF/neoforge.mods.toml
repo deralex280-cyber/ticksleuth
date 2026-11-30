@@ -1,0 +1,42 @@
+# Metadaten der Mod TickSleuth (Mod-Liste im Spiel). Die Dollar-Platzhalter werden beim Build aus gradle.properties ersetzt.
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+# Fehlerberichte (FML nennt die Adresse bei Ladefehlern)
+issueTrackerURL="${mod_source_url}/issues"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+authors="${mod_authors}"
+logoFile="ticksleuth_logo.png"
+# Quellcode – erscheint in der Mod-Liste im Spiel
+displayURL="${mod_source_url}"
+description='''
+Automatic lag profiler: detects by itself when lags happen, what kind of lag it is and which mod, mob farm
+or chunk causes it – with clear recommendations. Window (F7), HUD (F6) and /ts commands. English and German
+(/ts language). The continuous monitor costs about 0.005 ms per tick and can be switched off (/ts monitor).
+'''
+
+# Mixin-Konfiguration (Instrumentierung an Stellen ohne NeoForge-Event).
+[[mixins]]
+config="${mod_id}.mixins.json"
+
+# Access Transformer: macht einzelne Vanilla-Felder lesbar (nur Lesezugriff, keine Logikänderung).
+[[accessTransformers]]
+file="META-INF/accesstransformer.cfg"
+
+[[dependencies.${mod_id}]]
+    modId="neoforge"
+    type="required"
+    versionRange="[${neo_version},)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"

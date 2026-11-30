@@ -1,0 +1,43 @@
+### Gradle ###
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/**/build/
+
+### Spiel-Ordner der Entwicklungsumgebung ###
+run/
+run-server/
+!**/src/**/run/
+**/src/generated/**/.cache/
+repo/
+
+### VS Code: nur die geteilten Projekt-Einstellungen einchecken ###
+# launch.json (von ModDevGradle mit absoluten Pfaden erzeugt) und settings.json (lokaler JDK-Pfad) sind rechnerspezifisch.
+.vscode/*
+!.vscode/tasks.json
+!.vscode/extensions.json
+
+### Eclipse/JDT (wird von der VS-Code-Java-Erweiterung erzeugt) ###
+bin/
+!**/src/**/bin/
+.classpath
+.project
+.settings/
+.factorypath
+.apt_generated
+
+### IntelliJ ###
+.idea/
+*.iml
+out/
+
+### Betriebssystem ###
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Geheim: Discord-Webhook-Adresse (TickSleuth Phase 8b) – nie einchecken
+**/discord.properties
+
+### Python ###
+__pycache__/

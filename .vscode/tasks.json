@@ -1,0 +1,57 @@
+{
+  // Gradle-Tasks für TickSleuth. Aufruf: Strg+Shift+P → "Tasks: Run Task".
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "TickSleuth: build",
+      "type": "shell",
+      "command": ".\\gradlew.bat build",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "TickSleuth: runClient",
+      "type": "shell",
+      "command": ".\\gradlew.bat runClient",
+      "problemMatcher": []
+    },
+    {
+      "label": "TickSleuth: runServer",
+      "type": "shell",
+      "command": ".\\gradlew.bat runServer",
+      "problemMatcher": []
+    },
+    {
+      // Startet den Client mit Debug-Port 5005 und wartet, bis sich der Debugger verbindet.
+      "label": "TickSleuth: runClient (debug)",
+      "type": "shell",
+      "command": ".\\gradlew.bat runClient --debug-jvm",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "ticksleuth-gradle",
+        "pattern": { "regexp": "^(__TICKSLEUTH_NEVER_MATCHES__)$", "message": 1 },
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": ".",
+          "endsPattern": "Listening for transport dt_socket at address"
+        }
+      }
+    },
+    {
+      // Startet den Dedicated Server mit Debug-Port 5005.
+      "label": "TickSleuth: runServer (debug)",
+      "type": "shell",
+      "command": ".\\gradlew.bat runServer --debug-jvm",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "ticksleuth-gradle",
+        "pattern": { "regexp": "^(__TICKSLEUTH_NEVER_MATCHES__)$", "message": 1 },
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": ".",
+          "endsPattern": "Listening for transport dt_socket at address"
+        }
+      }
+    }
+  ]
+}

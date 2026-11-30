@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TickSleuth</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1d2330;--muted:#5d6676;--line:#dde1e8;--accent:#2563eb;--ok:#15803d;--warn:#b45309;--crit:#b91c1c;--okbg:#dcfce7;--warnbg:#fef3c7;--critbg:#fee2e2;--chip:#eef1f6;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not(.light){--bg:#12151b;--card:#1b1f27;--fg:#e6e9ef;--muted:#9aa3b2;--line:#2c323d;--accent:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--crit:#f87171;--okbg:#12301f;--warnbg:#3a2c0b;--critbg:#3b1515;--chip:#262c37}}
+:root.dark{--bg:#12151b;--card:#1b1f27;--fg:#e6e9ef;--muted:#9aa3b2;--line:#2c323d;--accent:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--crit:#f87171;--okbg:#12301f;--warnbg:#3a2c0b;--critbg:#3b1515;--chip:#262c37}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:18px 28px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:20px}
+header .sub{color:var(--muted);font-size:13px}
+nav{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
+nav a{font-size:13px;color:var(--accent);text-decoration:none;background:var(--chip);padding:2px 10px;border-radius:12px}
+#theme{position:absolute;right:24px;top:18px;background:var(--chip);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+main{max-width:1280px;margin:0 auto;padding:20px 28px 60px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 22px;margin:18px 0}
+h2{margin:0 0 12px;font-size:18px}
+h3{margin:16px 0 8px;font-size:15px}
+.muted{color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.health{display:flex;align-items:center;gap:18px}
+.score{font-size:46px;font-weight:700;width:110px;height:110px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:8px solid var(--line)}
+.bar{height:10px;background:var(--chip);border-radius:5px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent)}
+.light{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
+.L-OK{background:var(--okbg);color:var(--ok)}.L-WARN{background:var(--warnbg);color:var(--warn)}.L-CRITICAL{background:var(--critbg);color:var(--crit)}
+.card{border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.prob{border-left:4px solid var(--line);padding:10px 14px;margin:10px 0;border-radius:6px;background:var(--bg)}
+.prob.CRITICAL{border-left-color:var(--crit)}.prob.WARN{border-left-color:var(--warn)}.prob.OK{border-left-color:var(--ok)}
+.prob dl{display:grid;grid-template-columns:110px 1fr;gap:3px 10px;margin:8px 0 0}
+.prob dt{color:var(--muted);font-weight:600}
+.prob dd{margin:0}
+.prob ol{margin:0;padding-left:20px}
+.warnbox{margin-top:6px;padding:6px 10px;border-radius:6px;background:var(--warnbg);color:var(--fg)}
+code,.mono{font-family:var(--mono);font-size:13px}
+.copy{cursor:pointer;border:1px solid var(--line);background:var(--chip);color:var(--fg);border-radius:5px;font-size:12px;padding:0 6px;margin-left:6px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:var(--card);cursor:pointer;user-select:none;white-space:nowrap}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+th[data-dir="asc"]::after{content:" ▲"}th[data-dir="desc"]::after{content:" ▼"}
+.tablewrap{max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+input.filter{padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);width:280px;margin-bottom:8px}
+svg text{fill:var(--muted);font-size:11px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+#flame{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:8px;font:12px var(--mono)}
+#flame div.fn{position:absolute;height:18px;line-height:18px;overflow:hidden;white-space:nowrap;padding:0 3px;border-right:1px solid var(--card);border-bottom:1px solid var(--card);color:#111;cursor:pointer}
+#flame div.fn:hover{filter:brightness(1.15)}
+#tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12.5px;box-shadow:0 4px 14px rgba(0,0,0,.2);display:none;z-index:20;max-width:520px}
+details.tree{margin-left:14px}
+details.tree summary{cursor:pointer;font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+.pill{display:inline-block;background:var(--chip);border-radius:10px;padding:0 8px;font-size:12px;margin:1px 2px}
+.kv{display:grid;grid-template-columns:200px 1fr;gap:4px 12px}
+.kv div:nth-child(odd){color:var(--muted)}
+.small{font-size:12.5px}
+@media print{header{position:static}#theme{display:none}.tablewrap{max-height:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">TickSleuth</h1>
+  <div class="sub" id="subtitle"></div>
+  <nav id="nav"></nav>
+  <button id="theme">◐</button>
+</header>
+<main id="main"></main>
+<div id="tip"></div>
+<script id="ticksleuth-data" type="application/json">/*__TICKSLEUTH_DATA__*/null</script>
+<script id="ticksleuth-i18n" type="application/json">/*__TICKSLEUTH_I18N__*/null</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById('ticksleuth-data').textContent);
+// Phase 10, Teil B: Beschriftungen in der Sprache des Berichts (Wörterbuch von TickSleuth eingebettet; {0}, {1} … = Werte)
+const I18N = JSON.parse(document.getElementById('ticksleuth-i18n').textContent) || {};
+const K = (k, ...a) => { let s = I18N[k] ?? k; a.forEach((v, i) => { s = s.split('{' + i + '}').join(v); }); return s; };
+const LOC = (I18N._lang || 'en_us').replace(/_([a-z0-9]+)$/, (m, r) => '-' + r.toUpperCase()); // "de_de" → "de-DE"
+document.documentElement.lang = LOC.slice(0, 2);
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v; else if (k === 'html') e.innerHTML = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== undefined && v !== null) e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+};
+const de = (v, d = 2) => (v === null || v === undefined || Number.isNaN(v)) ? '–' : Number(v).toLocaleString(LOC, {minimumFractionDigits: d, maximumFractionDigits: d});
+const pct = v => (v === null || v === undefined || Number.isNaN(v)) ? '–' : K('pct', Math.round(v * 100));
+const LIGHT = {OK: K('ticksleuth.light.ok'), WARN: K('ticksleuth.light.warn'), CRITICAL: K('ticksleuth.light.critical')};
+const CONF = {CERTAIN: K('ticksleuth.confidence.certain'), LIKELY: K('ticksleuth.confidence.likely'), SUSPECTED: K('ticksleuth.confidence.suspected')};
+const KIND = {INEFFICIENT: K('ticksleuth.kind.inefficient'), TOO_MANY: K('ticksleuth.kind.too_many'), SPIKES: K('ticksleuth.kind.spikes'), EXPECTED: K('ticksleuth.kind.expected'), GENERAL: K('ticksleuth.kind.general')};
+const SKIND = {PLAYER: K('ticksleuth.source.kind.player'), FORCED: K('ticksleuth.source.kind.forced'), SPAWN: K('ticksleuth.source.kind.spawn'), PORTAL: K('ticksleuth.source.kind.portal'),
+  MOD: K('ticksleuth.source.kind.mod'), TEMPORARY: K('ticksleuth.source.kind.temporary'), OTHER: K('ticksleuth.source.kind.other')};
+const lightEl = l => el('span', {class: 'light L-' + l}, LIGHT[l] || l);
+const tip = $('#tip');
+function showTip(ev, html) { tip.innerHTML = html; tip.style.display = 'block'; moveTip(ev); }
+function moveTip(ev) { tip.style.left = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 10) + 'px'; tip.style.top = (ev.clientY + 14) + 'px'; }
+function hideTip() { tip.style.display = 'none'; }
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+function copyBtn(text, label = K('copy')) {
+  return el('button', {class: 'copy', title: text, onclick: () => { navigator.clipboard?.writeText(text); }}, label);
+}
+function coords(dim, x, y, z) {
+  if (!dim) return null;
+  if (x === undefined || z === undefined || Number.isNaN(x)) return el('span', {class: 'muted small'}, dim.replace('minecraft:', '') + ' (' + K('coords_removed') + ')');
+  const tp = `/execute in ${dim} run tp @s ${x} ${y + 1} ${z}`;
+  return el('span', {}, el('span', {class: 'mono'}, `${x} ${y} ${z}`), ' ', el('span', {class: 'muted small'}, dim.replace('minecraft:', '')), copyBtn(tp, K('tp_command')));
+}
+// Farbe je Mod (stabil über Namen); Vanilla grau, Java hell
+function modColor(mod) {
+  if (!mod || mod === 'minecraft') return '#b8bec9';
+  if (mod === 'java' || mod === 'lib') return '#dfe3ea';
+  if (mod === 'neoforge') return '#c9b6e4';
+  let h = 0; for (const c of mod) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return `hsl(${h % 360} 70% 68%)`;
+}
+// Sortierbare, filterbare Tabelle
+function table(cols, rows, {filter = false, initial = null, max = 0} = {}) {
+  const wrap = el('div');
+  const input = filter ? el('input', {class: 'filter', placeholder: K('filter')}) : null;
+  if (input) wrap.append(input);
+  const tw = el('div', {class: 'tablewrap'});
+  const t = el('table');
+  const thead = el('thead'); const tr = el('tr'); thead.append(tr);
+  const tbody = el('tbody');
+  t.append(thead, tbody); tw.append(t); wrap.append(tw);
+  let sortCol = initial ? initial[0] : -1, dir = initial ? initial[1] : 'desc';
+  cols.forEach((c, i) => {
+    const th = el('th', {class: c.num ? 'num' : ''}, c.t);
+    if (c.title) th.title = c.title;
+    th.addEventListener('click', () => { dir = sortCol === i && dir === 'desc' ? 'asc' : 'desc'; sortCol = i; render(); });
+    tr.append(th);
+  });
+  function render() {
+    const q = input ? input.value.toLowerCase() : '';
+    let rs = rows.filter(r => !q || cols.some(c => String(c.v(r) ?? '').toLowerCase().includes(q)));
+    if (sortCol >= 0) {
+      const c = cols[sortCol];
+      const key = c.s || c.v;
+      rs = rs.slice().sort((a, b) => { const x = key(a), y = key(b); const r = (typeof x === 'number' && typeof y === 'number') ? x - y : String(x ?? '').localeCompare(String(y ?? ''), LOC); return dir === 'asc' ? r : -r; });
+    }
+    if (max) rs = rs.slice(0, max);
+    tbody.replaceChildren(...rs.map(r => el('tr', {}, cols.map(c => { const v = c.r ? c.r(r) : c.v(r); return el('td', {class: c.num ? 'num' : ''}, v instanceof Node ? v : (v ?? '–')); }))));
+    [...tr.children].forEach((th, i) => th.dataset.dir = i === sortCol ? dir : '');
+  }
+  input?.addEventListener('input', render);
+  render();
+  return wrap;
+}
+function section(id, title, ...content) {
+  $('#nav').append(el('a', {href: '#' + id}, title));
+  const s = el('section', {id}, el('h2', {}, title), ...content);
+  $('#main').append(s);
+  return s;
+}
+
+// --------------------------------------------------------------- Kopf
+const ev = D.event || {}, A = D.assessment, P = D.profile, W = P && P.world, E = D.environment || {};
+const isClient = ev.side === 'Client';
+const kindName = {LAG: K('kind_lag'), MANUAL: K('kind_manual'), NORMAL_SAMPLE: K('kind_normal'), CLIENT: K('kind_client')}[ev.kind] || '';
+const sideName = isClient ? K('side_client') : ev.side ? K('side_server') : '';
+const start = ev.start ? new Date(ev.start) : null;
+const unit = isClient ? K('unit_frame') : K('unit_tick');
+document.title = K('title') + ' – ' + (ev.typeName || '') + (start ? ' – ' + start.toLocaleString(LOC) : '');
+$('#title').textContent = ev.kind === 'NORMAL_SAMPLE' ? K('title_normal') : K('title_of', ev.typeName || '?', sideName);
+$('#subtitle').textContent = [start && start.toLocaleString(LOC), kindName, ev.durationSeconds && ev.durationSeconds + ' s', ev.trigger && K('trigger', ev.trigger), 'TickSleuth ' + (D.ticksleuthVersion || D.laglensVersion || '')].filter(Boolean).join(' · ');
+$('#theme').title = K('theme');
+$('#theme').addEventListener('click', () => {
+  const r = document.documentElement; const dark = r.classList.contains('dark') || (!r.classList.contains('light') && matchMedia('(prefers-color-scheme: dark)').matches);
+  r.classList.toggle('dark', !dark); r.classList.toggle('light', dark);
+});
+
+// --------------------------------------------------------------- 1) Zusammenfassung
+(function summary() {
+  const parts = [];
+  const kpis = el('div', {class: 'grid'});
+  if (A) {
+    const h = A.health, col = h >= 75 ? 'var(--ok)' : h >= 50 ? 'var(--warn)' : 'var(--crit)';
+    kpis.append(el('div', {class: 'card health'}, el('div', {class: 'score', style: `border-color:${col};color:${col}`}, h),
+      el('div', {}, el('b', {}, K('health')), el('div', {class: 'small muted'}, (A.healthNotes || []).join(' · ')), el('div', {class: 'small muted'}, K('thresholds', A.thresholds || '')))));
+  }
+  const m = isClient
+    ? [[K('avg_fps'), de(ev.avgFps, 1)], [K('normal'), de(ev.baselineFps, 1)], [K('min_fps'), de(ev.minFps, 1)], [K('longest_frame'), (ev.maxFrameMs ?? '–') + ' ms']]
+    : [[K('avg_mspt'), de(ev.avgMspt, 1) + ' ms'], [K('normal'), de(ev.baselineMspt, 1) + ' ms'], [K('min_tps'), de(ev.minTps, 1)], [K('longest_tick'), (ev.maxTickMs ?? '–') + ' ms'], [K('gc_pauses'), (ev.gcPauseMs ?? 0) + ' ms (' + (ev.gcCount ?? 0) + '×)']];
+  kpis.append(el('div', {class: 'card'}, el('div', {class: 'kv'}, m.flatMap(([k, v]) => [el('div', {}, k), el('div', {}, el('b', {}, v))]))));
+  if (A && A.lagTypes) {
+    kpis.append(el('div', {class: 'card'}, el('b', {}, K('lag_types')), ...A.lagTypes.map(l => el('div', {style: 'margin-top:6px', title: l.reason},
+      el('div', {class: 'small'}, l.type === 'SPIKE' ? `${l.displayName} (${l.reason})` : `${l.displayName} – ${pct(l.share)}`),
+      l.type === 'SPIKE' ? null : el('div', {class: 'bar'}, el('i', {style: `width:${Math.min(100, l.share * 100)}%`}))))));
+  }
+  parts.push(kpis);
+  if (A && A.problems && A.problems.length) {
+    parts.push(el('h3', {}, K('top_problems')));
+    A.problems.slice(0, 3).forEach(p => parts.push(el('div', {class: 'prob ' + p.light}, lightEl(p.light), ' ', el('b', {}, p.title), p.share > 0 ? el('span', {class: 'muted'}, ' (' + pct(p.share) + ')') : null,
+      el('div', {}, p.what), p.actions && p.actions[0] ? el('div', {}, '➜ ', p.actions[0]) : null)));
+  } else if (A) parts.push(el('p', {}, '✔ ' + K('no_problems')));
+  section('summary', K('sec_summary'), ...parts);
+})();
+
+// --------------------------------------------------------------- 2) Probleme
+if (A && A.problems && A.problems.length) {
+  section('problems', K('sec_problems'), ...A.problems.map(p => el('div', {class: 'prob ' + p.light},
+    lightEl(p.light), ' ', el('b', {}, p.title), p.share > 0 ? el('span', {class: 'muted'}, ' · ' + K('share_of_load', pct(p.share))) : null,
+    el('span', {class: 'muted small'}, ' · ' + K('confidence', CONF[p.confidence] || p.confidence) + (p.source && p.source !== 'TickSleuth' ? ' · ' + K('source', p.source) : '')),
+    el('dl', {}, el('dt', {}, K('what')), el('dd', {}, p.what),
+      p.who ? [el('dt', {}, K('who')), el('dd', {}, p.who)] : null,
+      p.dimension && (p.x || p.z) ? [el('dt', {}, K('where')), el('dd', {}, coords(p.dimension, p.x, p.y, p.z))] : null,
+      el('dt', {}, K('todo')), el('dd', {}, el('ol', {}, (p.actions || []).map(a => el('li', {}, a))))),
+    p.removalWarning ? el('div', {class: 'warnbox'}, '⚠ ', p.removalWarning) : null)));
+}
+
+// --------------------------------------------------------------- 3) Mods
+if (P && P.mods) {
+  const rating = {}; (A && A.ratings || []).forEach(r => rating[r.modId] = r);
+  const rows = P.mods.map(m => Object.assign({}, m, {r: rating[m.mod]}));
+  const cols = [
+    {t: K('col_light'), v: r => r.r ? r.r.light : '', s: r => r.r ? ({OK: 1, WARN: 2, CRITICAL: 3}[r.r.light]) : 0, r: r => r.r ? lightEl(r.r.light) : el('span', {class: 'muted'}, '–')},
+    {t: 'Mod', v: r => r.name, r: r => el('span', {title: r.mod}, el('i', {style: `display:inline-block;width:10px;height:10px;border-radius:2px;background:${modColor(r.mod)};margin-right:6px`}), r.name)},
+    {t: K('col_kind'), v: r => r.r ? KIND[r.r.kind] : ''},
+    {t: 'ms/' + unit, num: 1, v: r => r.causedMsPerTick, r: r => de(r.causedMsPerTick), title: K('col_caused_tip')},
+    {t: K('col_share'), num: 1, v: r => r.causedShare, r: r => pct(r.causedShare)},
+    {t: K('col_instances'), num: 1, v: r => r.r ? r.r.instances : 0, r: r => r.r && r.r.instances > 0 ? de(r.r.instances, 0) : '–'},
+    {t: K('col_us_per_instance'), num: 1, v: r => r.r ? r.r.microsPerInstance : 0, r: r => r.r && r.r.microsPerInstance > 0 ? de(r.r.microsPerInstance, 0) : '–'},
+    {t: K('col_confidence'), v: r => r.r ? CONF[r.r.confidence] : ''},
+    {t: '[I]', num: 1, v: r => r.instrumentedMsPerTick, r: r => de(r.instrumentedMsPerTick), title: K('col_i_tip')},
+    {t: K('col_s_own'), num: 1, v: r => r.samplerSelfMsPerTick, r: r => de(r.samplerSelfMsPerTick)},
+    {t: K('col_s_total'), num: 1, v: r => r.samplerTotalMsPerTick, r: r => de(r.samplerTotalMsPerTick)},
+    {t: K('col_via_mixin'), num: 1, v: r => r.samplerViaMixinMsPerTick, r: r => de(r.samplerViaMixinMsPerTick)},
+    {t: K('col_wrapped'), num: 1, v: r => r.samplerWrappedMsPerTick, r: r => de(r.samplerWrappedMsPerTick), title: K('col_wrapped_tip')},
+    {t: K('col_top_method'), v: r => r.topMethods && r.topMethods[0] ? r.topMethods[0].method : '', r: r => r.topMethods && r.topMethods[0] ? el('span', {class: 'mono small', title: r.topMethods.map(t => t.method + ' ' + de(t.msPerTick)).join('\n')}, r.topMethods[0].method) : '–'},
+  ];
+  section('mods', K('sec_mods'), el('p', {class: 'muted small'}, K('mods_intro', unit)),
+    table(cols, rows, {filter: true, initial: [3, 'desc']}));
+}
+
+// --------------------------------------------------------------- 4) Verlauf
+function lineChart({series, height = 220, yMax, refLines = [], marks = [], bars = null}) {
+  const n = Math.max(...series.map(s => s.data.length));
+  const w = 1100, h = height, l = 46, r = 10, t = 10, b = 26, bh = bars ? 40 : 0;
+  const ch = h - t - b - bh;
+  const max = yMax || Math.max(1, ...series.flatMap(s => s.data)) * 1.1;
+  const x = i => l + (n <= 1 ? 0 : i / (n - 1) * (w - l - r));
+  const y = v => t + ch - Math.min(v, max) / max * ch;
+  let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img">`;
+  marks.forEach(m => { svg += `<rect x="${x(m.i) - 2}" y="${t}" width="${Math.max(4, (w - l - r) / n)}" height="${ch}" fill="${m.c}" opacity=".18"><title>${esc(m.t)}</title></rect>`; });
+  for (let k = 0; k <= 4; k++) { const v = max * k / 4; svg += `<line x1="${l}" x2="${w - r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${l - 6}" y="${y(v) + 4}" text-anchor="end">${de(v, v < 10 ? 1 : 0)}</text>`; }
+  refLines.forEach(rl => { if (rl.v <= max) svg += `<line x1="${l}" x2="${w - r}" y1="${y(rl.v)}" y2="${y(rl.v)}" stroke="${rl.c}" stroke-dasharray="5 4"/><text x="${w - r - 4}" y="${y(rl.v) - 4}" text-anchor="end" style="fill:${rl.c}">${esc(rl.t)}</text>`; });
+  series.forEach(s => { svg += `<polyline fill="none" stroke="${s.c}" stroke-width="${s.wd || 1.6}" points="${s.data.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}"/>`; });
+  if (bars) {
+    const bmax = Math.max(1, ...bars.data); const by = h - b;
+    bars.data.forEach((v, i) => { if (v > 0) { const bhh = v / bmax * (bh - 6); svg += `<rect x="${x(i) - 2}" y="${by - bhh}" width="4" height="${bhh}" fill="${bars.c}"><title>${i - n + 1} s: ${v} ${bars.unit}</title></rect>`; } });
+    svg += `<text x="${l - 6}" y="${by - 4}" text-anchor="end">${esc(bars.label)}</text>`;
+  }
+  for (let k = 0; k < n; k += Math.max(1, Math.ceil(n / 12))) svg += `<text x="${x(k)}" y="${h - 6}" text-anchor="middle">${k - n + 1} s</text>`;
+  svg += '</svg>';
+  return el('div', {html: svg});
+}
+if (D.serverTimeline && D.serverTimeline.avgMsptMicros) {
+  const T = D.serverTimeline;
+  const avg = T.avgMsptMicros.map(v => v / 1000), mx = T.maxTickMicros.map(v => v / 1000);
+  const marks = [];
+  avg.forEach((v, i) => { if (v > 50) marks.push({i, c: 'var(--warn)', t: K('mark_over50', i - avg.length + 1, de(v, 1))}); if (mx[i] > 250) marks.push({i, c: 'var(--crit)', t: K('mark_spike', i - avg.length + 1, de(mx[i], 0))}); });
+  const ymax = Math.max(60, Math.min(Math.max(...mx) * 1.05, Math.max(...avg) * 4, 1000));
+  section('timeline', K('sec_timeline'), lineChart({series: [{data: mx, c: 'var(--muted)', wd: 1}, {data: avg, c: 'var(--accent)', wd: 2}], yMax: ymax,
+      refLines: [{v: 50, c: 'var(--crit)', t: K('ref_50ms')}].concat(ev.baselineMspt ? [{v: ev.baselineMspt, c: 'var(--ok)', t: K('ref_normal_ms', de(ev.baselineMspt, 1))}] : []),
+      marks, bars: T.gcPauseMs ? {data: T.gcPauseMs, c: 'var(--warn)', label: K('gc_ms'), unit: K('gc_ms_unit')} : null}),
+    el('div', {class: 'legend'}, el('span', {}, el('i', {style: 'background:var(--accent)'}), K('leg_avg_mspt')), el('span', {}, el('i', {style: 'background:var(--muted)'}), K('leg_longest_tick')),
+      el('span', {}, el('i', {style: 'background:var(--warn);opacity:.5'}), K('leg_over50_gc')), el('span', {}, el('i', {style: 'background:var(--crit);opacity:.5'}), K('leg_spike'))),
+    el('p', {class: 'muted small'}, (ev.kind === 'LAG' ? K('timeline_note_lag') + ' ' : '') + K('timeline_note')));
+}
+if (D.clientTimeline && D.clientTimeline.fps) {
+  const C = D.clientTimeline;
+  const marks = []; C.maxFrameMs.forEach((v, i) => { if (v > 250) marks.push({i, c: 'var(--crit)', t: K('mark_frame', v)}); });
+  section('fps', K('sec_fps'), lineChart({series: [{data: C.fps, c: 'var(--accent)', wd: 2}], refLines: ev.baselineFps ? [{v: ev.baselineFps, c: 'var(--ok)', t: K('ref_normal_fps', de(ev.baselineFps, 0))}] : [], marks}),
+    el('div', {class: 'legend'}, el('span', {}, el('i', {style: 'background:var(--accent)'}), K('leg_fps')), el('span', {}, el('i', {style: 'background:var(--crit);opacity:.5'}), K('leg_frame_over250'))));
+}
+
+// --------------------------------------------------------------- 4b) Bildzeit (Phase 9, nur Client)
+if (P && P.render) {
+  const R = P.render;
+  const parts = el('div');
+  for (const p of R.parts || []) {
+    const w = Math.max(0.5, Math.min(100, p.share * 100));
+    parts.append(el('div', {style: 'display:flex;align-items:center;gap:8px;margin:3px 0'},
+      el('div', {style: 'width:260px'}, p.name), el('div', {style: `height:12px;width:${w * 3}px;background:${p.key === 'idle' || p.key === 'rest' ? 'var(--muted)' : p.share >= 0.25 ? 'var(--crit)' : p.share >= 0.10 ? 'var(--warn)' : 'var(--accent)'};border-radius:3px`}),
+      el('div', {class: 'small'}, de(p.msPerFrame, 2) + ' ms (' + pct(p.share) + ')' + (p.detail ? ' – ' + p.detail : ''))));
+  }
+  const content = [el('p', {class: 'muted small'}, K('render_intro', de(R.frameMs, 1), R.frames)), parts];
+  if (R.chunkBuildCores > 0.05) content.push(el('p', {}, K('render_chunk_build', R.chunkBuildThreads || '', de(R.chunkBuildCores, 1)) + ((R.chunkBuildMods || []).length ? ' – ' + R.chunkBuildMods.slice(0, 5).map(m => m.modName + ' ' + de(m.cores, 2)).join(', ') : '')));
+  if (R.shaderPack) content.push(el('p', {}, K('render_shader', R.shaderPack) + (R.shaderToggleKey ? ' ' + K('render_shader_key', R.shaderToggleKey) : '')));
+  if ((R.types || []).length) content.push(el('h3', {}, K('render_types')), table([
+    {t: K('col_type'), v: r => r.id}, {t: K('col_kind'), v: r => ({BLOCK_ENTITY_RENDER: K('cat_be_render'), ENTITY_RENDER: K('cat_entity_render'), PARTICLE: K('cat_particle')}[r.category] || r.category)},
+    {t: 'Mod', v: r => r.mod ? r.mod.displayName : ''}, {t: 'ms/' + K('unit_frame'), num: true, v: r => r.msPerTick, r: r => de(r.msPerTick, 3)},
+    {t: K('col_per_frame'), num: true, v: r => r.instancesPerTick, r: r => de(r.instancesPerTick, 0)}, {t: K('col_us_each'), num: true, v: r => r.microsPerCall, r: r => r.microsPerCall ? de(r.microsPerCall, 0) : '–'}],
+    R.types, {filter: true, initial: [3, 'desc']}));
+  if ((R.particles || []).length) content.push(el('h3', {}, K('render_particles')), table([
+    {t: 'Mod', v: r => r.modName}, {t: K('col_avg_at_once'), num: true, v: r => r.count, r: r => de(r.count, 0)}, {t: K('col_share'), num: true, v: r => r.share, r: r => pct(r.share)},
+    {t: K('col_ms_frame_est'), num: true, v: r => r.msPerFrame, r: r => de(r.msPerFrame, 3)}], R.particles, {initial: [1, 'desc']}));
+  section('frametime', K('sec_frametime'), ...content);
+}
+
+// --------------------------------------------------------------- 5) Flamegraph
+const groupName = g => g.label || g.name;
+const groups = (P && P.sampler && P.sampler.threadGroups || []).filter(g => g.callTree && g.callTree.ms > 0);
+if (groups.length) {
+  const sel = el('select', {}, groups.map((g, i) => el('option', {value: i}, K('group_option', groupName(g), de(g.busyMs / 1000, 1)))));
+  const flame = el('div', {id: 'flame'});
+  const crumbs = el('div', {class: 'small', style: 'margin:6px 0'});
+  const treeBox = el('div');
+  const legend = el('div', {class: 'legend'});
+  let stack = [];
+  function draw(root) {
+    flame.replaceChildren();
+    const W0 = flame.clientWidth || 1100; let maxDepth = 0;
+    const total = root.ms;
+    (function rec(n, x, d) {
+      const w = n.ms / total * W0;
+      if (w < 1.5) return;
+      maxDepth = Math.max(maxDepth, d);
+      const div = el('div', {class: 'fn', style: `left:${x}px;top:${d * 19}px;width:${w}px;background:${modColor(n.mod)}`}, w > 30 ? n.f : '');
+      div.addEventListener('mousemove', e => showTip(e, `<b>${esc(n.f)}</b><br>Mod: ${esc(n.mod || '–')}<br>${esc(K('flame_tip_time', de(n.ms / 1000, 2), pct(n.ms / groupRoot.ms)))}${n.self ? '<br>' + esc(K('flame_tip_self', de(n.self / 1000, 2))) : ''}<br><span class="muted">${esc(K('flame_tip_zoom'))}</span>`));
+      div.addEventListener('mouseleave', hideTip);
+      div.addEventListener('click', () => { stack.push(n); draw(n); });
+      flame.append(div);
+      let cx = x; (n.c || []).forEach(c => { rec(c, cx, d + 1); cx += c.ms / total * W0; });
+    })(root, 0, 0);
+    flame.style.height = ((maxDepth + 1) * 19 + 2) + 'px';
+    crumbs.replaceChildren(el('button', {class: 'copy', onclick: () => { stack = [groupRoot]; draw(groupRoot); }}, '⟲ ' + K('flame_whole_group')), ' ', stack.map(s => s.f).join(' › '));
+  }
+  let groupRoot = groups[0].callTree;
+  function treeNode(n, total, depth) {
+    const label = `${K('pct1', de(n.ms / total * 100, 1))}  ${n.f}  [${n.mod || '–'}]`;
+    if (!n.c || !n.c.length) return el('div', {class: 'mono small', style: 'margin-left:14px'}, label);
+    const d = el('details', {class: 'tree'}, el('summary', {}, label));
+    d.addEventListener('toggle', () => { if (d.open && d.children.length === 1) n.c.forEach(c => d.append(treeNode(c, total, depth + 1))); }, {once: false});
+    if (depth < 2) { d.open = true; n.c.forEach(c => d.append(treeNode(c, total, depth + 1))); }
+    return d;
+  }
+  function selectGroup(i) {
+    groupRoot = groups[i].callTree; stack = [groupRoot]; draw(groupRoot);
+    treeBox.replaceChildren(treeNode(groupRoot, groupRoot.ms, 0));
+    const mods = {}; (function rec(n) { if (n.self) mods[n.mod || 'minecraft'] = (mods[n.mod || 'minecraft'] || 0) + n.self; (n.c || []).forEach(rec); })(groupRoot);
+    legend.replaceChildren(...Object.entries(mods).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([m, v]) => el('span', {}, el('i', {style: `background:${modColor(m)}`}), `${m} ${pct(v / groupRoot.ms)}`)));
+  }
+  sel.addEventListener('change', () => selectGroup(+sel.value));
+  section('flamegraph', K('sec_flame'), el('p', {class: 'muted small'}, K('flame_intro')),
+    sel, crumbs, flame, legend, el('h3', {}, K('tree_title')), treeBox);
+  requestAnimationFrame(() => selectGroup(0));
+  addEventListener('resize', () => draw(stack[stack.length - 1] || groupRoot));
+}
+
+// --------------------------------------------------------------- 6) Welt
+if (W) {
+  const content = [];
+  if (W.hotspots && W.hotspots.length) {
+    const patterns = h => (h.patterns || []).join('; ') || h.pattern || '';
+    content.push(el('h3', {}, K('hotspots')), table([
+      {t: K('col_location'), v: h => `${h.x} ${h.y} ${h.z}`, r: h => coords(h.dimension, h.x, h.y, h.z)},
+      {t: 'ms/' + K('unit_tick'), num: 1, v: h => h.msPerTick, r: h => de(h.msPerTick)}, {t: K('col_share'), num: 1, v: h => h.share, r: h => pct(h.share)},
+      {t: 'Chunks', num: 1, v: h => h.chunks}, {t: K('col_main_cause'), v: h => h.mainType + ' (' + h.mainMod + ')'},
+      {t: K('col_instances'), num: 1, v: h => h.mainInstances, r: h => de(h.mainInstances, 0)}, {t: K('col_us_per_inst_short'), num: 1, v: h => h.microsPerInstance, r: h => de(h.microsPerInstance, 0)},
+      {t: K('col_pattern'), v: patterns}, {t: K('col_nearest_player'), v: h => h.nearestPlayer ? h.nearestPlayer + ' (' + de(h.nearestDistance, 0) + ' m)' : '–'},
+      {t: K('col_loaded_by'), v: h => (h.holders || []).join(', ')}], W.hotspots, {initial: [1, 'desc']}));
+  }
+  if (W.dimensions && W.dimensions.length) {
+    content.push(el('h3', {}, K('dims_title', de(W.dimensionsTotalMs), de(W.emptyDimensionsMs))), table([
+      {t: K('col_dimension'), v: d => d.id}, {t: 'ms/' + K('unit_tick'), num: 1, v: d => d.msPerTick, r: d => de(d.msPerTick)},
+      {t: 'Vanilla', num: 1, v: d => d.vanillaMs, r: d => de(d.vanillaMs)}, {t: K('col_handlers'), num: 1, v: d => d.preHandlersMs + d.postHandlersMs, r: d => de(d.preHandlersMs + d.postHandlersMs), title: K('col_handlers_tip')},
+      {t: K('col_players'), num: 1, v: d => d.players}, {t: K('col_chunks_loaded_ticking'), v: d => d.loadedChunks + ' / ' + d.tickingChunks, s: d => d.tickingChunks},
+      {t: 'Entities', num: 1, v: d => d.entities}, {t: 'BE', num: 1, v: d => d.blockEntityTickers}, {t: K('col_forced'), num: 1, v: d => d.forcedChunks},
+      {t: K('col_verdict'), v: d => d.verdict || ''}, {t: K('col_recommendation'), v: d => (d.recommendations || []).join(' ')}], W.dimensions, {filter: true, initial: [1, 'desc']}));
+  }
+  if (W.sources && W.sources.length) {
+    content.push(el('h3', {}, K('sources_title')), table([
+      {t: K('col_source'), v: s => s.label}, {t: K('col_kind'), v: s => SKIND[s.kind] || s.kind}, {t: 'Mod', v: s => s.modName},
+      {t: 'Tickets', num: 1, v: s => s.tickets}, {t: K('col_ticking'), num: 1, v: s => s.tickingChunks}, {t: K('col_loaded'), num: 1, v: s => s.loadedChunks},
+      {t: K('col_cost_ms_tick'), num: 1, v: s => s.chunkCostMs, r: s => de(s.chunkCostMs)}, {t: K('col_dimensions'), v: s => (s.dimensions || []).join(', ')},
+      {t: K('col_examples'), v: s => (s.examples || []).slice(0, 2).join('; ')}], W.sources, {initial: [6, 'desc']}));
+  }
+  const g = W.worldgen;
+  if (g && (g.features && g.features.length || g.structureStart && g.structureStart.length || g.structurePlace && g.structurePlace.length)) {
+    const wg = () => [{t: 'ID', v: x => x.id}, {t: 'Mod', v: x => x.modName}, {t: K('col_calls'), num: 1, v: x => x.calls},
+      {t: K('col_cpu_total'), num: 1, v: x => x.totalMs, r: x => de(x.totalMs, 0)}, {t: K('col_server_thread'), num: 1, v: x => x.serverMs, r: x => de(x.serverMs, 0)},
+      {t: K('col_avg_ms'), num: 1, v: x => x.avgMs, r: x => de(x.avgMs)}, {t: K('col_max_ms'), num: 1, v: x => x.maxMs, r: x => de(x.maxMs)}];
+    content.push(el('h3', {}, K('worldgen_title', de(g.seconds, 0), de((g.samplerWorldgenThreadsMs || 0) / 1000 / Math.max(1, g.seconds), 1))));
+    if (g.features.length) content.push(el('b', {class: 'small'}, K('wg_features')), table(wg(), g.features, {filter: true, initial: [3, 'desc'], max: 200}));
+    if (g.structureStart.length) content.push(el('b', {class: 'small'}, K('wg_structure_start')), table(wg(), g.structureStart, {initial: [3, 'desc']}));
+    if (g.structurePlace.length) content.push(el('b', {class: 'small'}, K('wg_structure_place')), table(wg(), g.structurePlace, {initial: [3, 'desc']}));
+  }
+  if (W.entities && W.entities.length) {
+    content.push(el('h3', {}, K('entities_title')), table([
+      {t: K('col_type'), v: e => e.typeId}, {t: K('col_name'), v: e => e.name}, {t: K('col_location'), v: e => `${Math.round(e.x)} ${Math.round(e.y)} ${Math.round(e.z)}`, r: e => coords(e.dimension, Math.round(e.x), Math.round(e.y), Math.round(e.z))},
+      {t: 'ms/' + K('unit_tick'), num: 1, v: e => e.msPerTick, r: e => de(e.msPerTick)}, {t: K('col_max_tick_ms'), num: 1, v: e => e.maxMs, r: e => de(e.maxMs, 1)}], W.entities, {initial: [3, 'desc'], max: 100}));
+  }
+  if (content.length) section('world', K('sec_world'), ...content);
+}
+
+// --------------------------------------------------------------- 7) System und Messung
+(function system() {
+  const kv = (pairs) => el('div', {class: 'kv'}, pairs.filter(p => p[1] !== undefined && p[1] !== null && p[1] !== '').flatMap(([k, v]) => [el('div', {}, k), el('div', {}, v)]));
+  const sys = kv([['Minecraft / NeoForge', `${E.minecraft || '?'} / ${E.neoforge || '?'}`], ['Java', E.java], ['Garbage Collector', E.gc], [K('sys_os'), E.os], ['CPU', E.cpu + (E.cpuThreads ? ' (' + K('sys_threads', E.cpuThreads) + ')' : '')],
+    [K('sys_ram'), E.ramTotalMb ? de(E.ramTotalMb / 1024, 1) + ' GB' : ''], ['Heap (-Xmx)', E.heapMaxMb ? de(E.heapMaxMb / 1024, 1) + ' GB' : ''], ['Mods', (E.mods || []).length], [K('sys_side'), E.side === 'Client' ? K('side_client') : E.side === 'Dedicated Server' ? K('side_dedicated') : E.side]]);
+  const S = P && P.sampler, O = P && P.overhead;
+  const server = S && (S.threadGroups || []).find(g => g.name === 'Server thread' || g.name === 'Server-Thread' || g.name.startsWith('Render'));
+  const meas = kv([['Sampler', S ? S.backend : K('off')], [K('meas_samples'), server ? de(server.samples, 0) : ''], [K('meas_resolution'), server && server.resolutionMs ? K('meas_resolution_val', de(server.resolutionMs / Math.max(1, P.ticks), 3), unit) : ''],
+    [K('meas_duration'), P ? K(isClient ? 'meas_duration_frames' : 'meas_duration_ticks', de(P.durationSeconds, 0), de(P.ticks, 0)) : ''], [K('meas_unattributed'), P ? pct(P.unattributedShare) : ''],
+    [K('meas_overhead_est'), O ? K('meas_overhead_est_val', de(O.estimatedPercentOfMspt, 2)) : ''], [K('meas_overhead'), O && O.measuredPercent !== undefined && !Number.isNaN(O.measuredPercent) ? K('pct1', de(O.measuredPercent, 1)) : K('meas_overhead_none')],
+    [K('meas_sampler_cpu'), O ? K('meas_sampler_cpu_val', de(O.samplerCpuPercentOfOneCore, 1)) : '']]);
+  const content = [el('div', {class: 'grid'}, el('div', {class: 'card'}, el('b', {}, K('sys_title')), sys), el('div', {class: 'card'}, el('b', {}, K('meas_title')), meas))];
+  if (S && S.threadGroups) content.push(el('h3', {}, K('groups_title')), table([{t: K('col_group'), v: groupName}, {t: 'Threads', num: 1, v: g => g.threads}, {t: 'Samples', num: 1, v: g => g.samples},
+    {t: K('col_work_s'), num: 1, v: g => g.busyMs, r: g => de(g.busyMs / 1000, 1)}, {t: K('col_wait_s'), num: 1, v: g => g.waitMs, r: g => de(g.waitMs / 1000, 1)}], S.threadGroups, {initial: [3, 'desc']}));
+  if (D.gcPauses && D.gcPauses.length) content.push(el('h3', {}, K('gc_title', D.gcPauses.length)), table([{t: K('col_time'), v: g => g.time, r: g => new Date(g.time).toLocaleTimeString(LOC)}, {t: 'Collector', v: g => g.collector}, {t: K('col_cause'), v: g => g.cause},
+    {t: K('col_duration_ms'), num: 1, v: g => g.durationMs}, {t: K('col_heap_before'), num: 1, v: g => g.heapBeforeMb}, {t: K('col_heap_after'), num: 1, v: g => g.heapAfterMb}, {t: 'max MB', num: 1, v: g => g.heapMaxMb}], D.gcPauses, {initial: [3, 'desc'], max: 300}));
+  if (E.mods && E.mods.length) content.push(el('h3', {}, K('mods_installed', E.mods.length)), table([{t: K('col_mod_id_version'), v: m => m}], E.mods, {filter: true, initial: [0, 'asc']}));
+  section('system', K('sec_system'), ...content);
+})();
+</script>
+</body>
+</html>
