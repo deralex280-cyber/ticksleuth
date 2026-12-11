@@ -207,7 +207,7 @@ public final class ModAuthorReport {
 
         // Event-Handler in Dimensionen und Worldgen der Mod
         JsonObject world = obj(prof, "world");
-        String display = str(mod, "name");
+        String display = mod.has("baseName") ? str(mod, "baseName") : str(mod, "name");
         if (world != null) {
             JsonObject handlers = obj(world, "levelTickHandlers");
             if (handlers != null && handlers.has("Mod: " + display)) {

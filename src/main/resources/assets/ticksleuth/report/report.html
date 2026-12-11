@@ -179,10 +179,12 @@ $('#theme').addEventListener('click', () => {
 // --------------------------------------------------------------- 1) Zusammenfassung
 (function summary() {
   const parts = [];
+  // 1.0.1: Analyse in der Ladephase nach dem Weltbeitritt – gezeigt, aber nicht bewertet
+  if (ev.loadingPhaseSeconds !== undefined) parts.push(el('div', {class: 'warnbox'}, 'ℹ ', K('loading_banner', ev.loadingPhaseSeconds)));
   const kpis = el('div', {class: 'grid'});
   if (A) {
-    const h = A.health, col = h >= 75 ? 'var(--ok)' : h >= 50 ? 'var(--warn)' : 'var(--crit)';
-    kpis.append(el('div', {class: 'card health'}, el('div', {class: 'score', style: `border-color:${col};color:${col}`}, h),
+    const h = A.health, col = h < 0 ? 'var(--muted)' : h >= 75 ? 'var(--ok)' : h >= 50 ? 'var(--warn)' : 'var(--crit)';
+    kpis.append(el('div', {class: 'card health'}, el('div', {class: 'score', style: `border-color:${col};color:${col}`}, h < 0 ? '–' : h),
       el('div', {}, el('b', {}, K('health')), el('div', {class: 'small muted'}, (A.healthNotes || []).join(' · ')), el('div', {class: 'small muted'}, K('thresholds', A.thresholds || '')))));
   }
   const m = isClient

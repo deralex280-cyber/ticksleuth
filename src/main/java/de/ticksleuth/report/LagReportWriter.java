@@ -228,6 +228,9 @@ public final class LagReportWriter {
         o.addProperty("trigger", e.trigger() != null ? e.trigger().get() : "");
         o.addProperty("kind", e.profile() != null ? e.profile().kind().name() : e.manual() ? "MANUAL" : "LAG");
         o.addProperty("lagSeconds", e.lagSeconds());
+        if (e.loadingPhase()) {
+            o.addProperty("loadingPhaseSeconds", e.loadingSeconds()); // 1.0.1: Ladephase nach dem Weltbeitritt, nicht bewertet
+        }
         if ("Server".equals(e.side())) {
             o.addProperty("avgMspt", round(e.avgMspt()));
             o.addProperty("peakMspt", round(e.peakMspt()));
@@ -292,6 +295,13 @@ public final class LagReportWriter {
             JsonObject j = new JsonObject();
             j.addProperty("mod", m.mod().id());
             j.addProperty("name", m.mod().displayName());
+            if (m.mod().bundled()) {
+                // 1.0.1: mitgelieferte Mod – Anzeigename mit Zusatz, "baseName" ist der Schlüssel der Sampler-Töpfe ("Mod: …")
+                j.addProperty("baseName", m.mod().name());
+                JsonArray by = new JsonArray();
+                m.mod().bundledBy().forEach(by::add);
+                j.add("bundledBy", by);
+            }
             j.addProperty("causedMsPerTick", round(m.bestMs()));
             j.addProperty("causedShare", round(m.bestShare()));
             j.addProperty("instrumentedMsPerTick", round(m.msPerTick()));

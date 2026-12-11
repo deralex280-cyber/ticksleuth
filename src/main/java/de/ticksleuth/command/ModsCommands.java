@@ -292,10 +292,10 @@ final class ModsCommands {
                     .append(Component.literal(L.tr("ticksleuth.cmd.mod.type_value", f2(t.msPerTick()), Math.round(t.instancesPerTick()),
                             f1(t.microsPerCall()))).withStyle(ChatFormatting.GRAY));
             if (!t.mixinMods().isEmpty()) {
-                String mx = t.mixinMods().stream().limit(4).map(ModKey::displayName).collect(Collectors.joining(", "));
+                String mx = L.joinLimited(t.mixinMods().stream().map(ModKey::displayName).toList(), 4);
                 String mixinHover = L.tr("ticksleuth.cmd.mod.mixins_hover") + "\n"
                         + t.mixinMods().stream().map(ModKey::displayName).collect(Collectors.joining("\n"));
-                line.append(Component.literal(" [Mixins: " + mx + (t.mixinMods().size() > 4 ? ", …" : "") + "]")
+                line.append(Component.literal(" [Mixins: " + mx + "]")
                         .withStyle(s -> s.withColor(ChatFormatting.LIGHT_PURPLE)
                                 .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(mixinHover)))));
             }

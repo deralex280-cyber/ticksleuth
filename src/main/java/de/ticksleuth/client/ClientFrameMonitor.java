@@ -101,6 +101,10 @@ public final class ClientFrameMonitor {
     /** Analysen ohne Normalphase dazwischen → Abklingzeit verdoppelt sich (max. 32-fach). */
     private static int consecutiveSessions;
     private static int normalStreak;
+    /** 1.0.1: Fenster begann in der Ladephase nach dem Weltbeitritt – Sekunden seit deren Beginn, sonst -1. */
+    private static int windowLoadingSeconds = -1;
+    /** Mindestens so viele FPS gelten in der Ladephase als ruhige Sekunde. */
+    private static final double LOADING_CALM_FPS = 5;
 
     private ClientFrameMonitor() {
     }
@@ -122,6 +126,9 @@ public final class ClientFrameMonitor {
         return v[v.length / 2] / 1_000_000.0;
     }
 
+    /** Listener nach einer Lücke wieder angemeldet: der nächste "Weltbeitritt" ist keiner (keine neue Ladephase). */
+    private static boolean resumedAfterGap;
+
     /** Teil B2: Aufrufe des Bild-Listeners (Nachweis: bei ausgeschalteter FPS-Überwachung bleibt die Zahl stehen). */
     private static volatile long listenerCalls;
 
@@ -132,6 +139,7 @@ public final class ClientFrameMonitor {
     /** Teil B2: Listener wird (wieder) angemeldet – die Lücke zählt nicht; beim nächsten Bild wie neu betreten. */
     static void resumeAfterGap() {
         secOwnNanos = 0;
+        resumedAfterGap = Minecraft.getInstance().level != null; // in einer Welt wieder angemeldet → kein neuer Beitritt
         lastLevel = null;
         lastFrameNanos = 0;
         resetSecond(0);
@@ -169,6 +177,7 @@ public final class ClientFrameMonitor {
             if (lastLevel != null && level == null) {
                 // Welt verlassen: Basislinie dieser Welt bzw. dieses Servers sichern
                 saveBaseline();
+                de.ticksleuth.monitor.LoadingPhase.CLIENT.reset();
             }
             if (lastLevel == null && level != null) {
                 // Neue Welt / neuer Server: gespeicherte Basislinie laden oder neu lernen
@@ -176,6 +185,13 @@ public final class ClientFrameMonitor {
                 VALID_FPS_TENTHS.clear();
                 secondsSinceSave = 0;
                 loadBaseline(mc);
+                // 1.0.1: Ladephase (Chunks, Rezepte, Kreativ-Tabs, Suchbäume) – Analysen darin werden nicht bewertet
+                if (!resumedAfterGap) {
+                    de.ticksleuth.monitor.LoadingPhase.CLIENT.begin(now);
+                }
+            }
+            if (level != null) {
+                resumedAfterGap = false;
             }
             lastLevel = level;
             ClientSettingsWatcher.reset();
@@ -245,6 +261,14 @@ public final class ClientFrameMonitor {
         ClientPerformance.baselineLearned = BASELINE.isLearned();
         ClientPerformance.available = true;
 
+        int spikeMs = TickSleuthConfig.get(TickSleuthConfig.FRAME_SPIKE_MS);
+        // 1.0.1: Ladephase – ruhig = kein langes Bild und mindestens 5 FPS; Sekunden mit offenem Menü zählen nur zur Höchstdauer
+        if (de.ticksleuth.monitor.LoadingPhase.CLIENT.onSecond(now, valid ? maxFrame <= spikeMs && fps >= LOADING_CALM_FPS : null,
+                TickSleuthConfig.get(TickSleuthConfig.WARMUP_SECONDS)) && !active) {
+            lastSessionEndNanos = 0;
+            consecutiveSessions = 0;
+        }
+        boolean loading = de.ticksleuth.monitor.LoadingPhase.CLIENT.active();
         if (!valid) {
             // Phase 9b: Die Analysezeit läuft auch mit offenem Menü weiter – vorher endete eine aus dem TickSleuth-Fenster
             // gestartete Analyse erst mit der nächsten gültigen Sekunde (im Modpack 389 s statt 30 s, 1 Messsekunde).
@@ -264,7 +288,6 @@ public final class ClientFrameMonitor {
         boolean warm = now - warmupUntilNanos >= 0;
 
         double dropFactor = 1.0 - TickSleuthConfig.get(TickSleuthConfig.FPS_DROP_PERCENT) / 100.0;
-        int spikeMs = TickSleuthConfig.get(TickSleuthConfig.FRAME_SPIKE_MS);
         double fps3 = VALID_FPS_TENTHS.mean(3) / 10.0;
         double limit = Math.min(NOTICEABLE_FPS, BASELINE.mean() * dropFactor);
         boolean drop = BASELINE.isLearned() && VALID_FPS_TENTHS.size() >= 3 && fps3 < limit;
@@ -281,13 +304,15 @@ public final class ClientFrameMonitor {
 
         // Teil B2: FPS-Überwachung aus → keine Basislinie, keine automatischen Analysen (nur eine Analyse von Hand läuft)
         if (!active && ClientMonitorControl.enabled()) {
-            if (warm && !lagSecond && !drop) {
+            if (warm && !loading && !lagSecond && !drop) {
                 BASELINE.add(fps);
             }
             long cooldown = (TickSleuthConfig.get(TickSleuthConfig.RETRIGGER_COOLDOWN_SECONDS) * SECOND_NANOS)
                     << Math.min(Math.max(consecutiveSessions - 1, 0), 5);
             boolean cooldownOver = lastSessionEndNanos == 0 || now - lastSessionEndNanos >= cooldown;
-            if (warm && cooldownOver && TickSleuthConfig.get(TickSleuthConfig.AUTO_PROFILING)) {
+            // in der Ladephase höchstens eine automatische Analyse
+            if (warm && cooldownOver && !(loading && de.ticksleuth.monitor.LoadingPhase.CLIENT.autoAnalysed())
+                    && TickSleuthConfig.get(TickSleuthConfig.AUTO_PROFILING)) {
                 if (drop) {
                     start(now, Txt.of("ticksleuth.trigger.fps", fps3, BASELINE.mean()));
                 } else if (spike) {
@@ -367,17 +392,28 @@ public final class ClientFrameMonitor {
         maxGcPauseMs = 0;
         maxHeapAfterGc = 0;
         sessionFrames = 0;
+        windowLoadingSeconds = de.ticksleuth.monitor.LoadingPhase.CLIENT.seconds(now);
+        if (windowLoadingSeconds >= 0 && !manual) {
+            de.ticksleuth.monitor.LoadingPhase.CLIENT.markAutoAnalysed();
+        }
         samplerSession = StackSampler.start(SamplerSession.Scope.CLIENT);
         RenderStats.begin();
-        TickSleuth.LOGGER.info("[TickSleuth] Client: {} – analysis started for {} s ({}).", manual ? "manual analysis" : "performance drop detected",
-                duration, trigger.get(de.ticksleuth.i18n.Lang.EN));
+        TickSleuth.LOGGER.info("[TickSleuth] Client: {} – analysis started for {} s ({}){}.", manual ? "manual analysis" : "performance drop detected",
+                duration, trigger.get(de.ticksleuth.i18n.Lang.EN),
+                windowLoadingSeconds >= 0 ? ", loading phase after joining (" + windowLoadingSeconds + " s) – not rated" : "");
     }
 
     private static void finish(long now, boolean silent) {
         active = false;
         ClientPerformance.profiling = false;
         lastSessionEndNanos = now;
-        consecutiveSessions++;
+        int loadingAt = windowLoadingSeconds;
+        windowLoadingSeconds = -1;
+        if (loadingAt < 0) {
+            consecutiveSessions++; // Ladephase zählt nicht zur Dauerlast-Bremse
+        } else if (!de.ticksleuth.monitor.LoadingPhase.CLIENT.active()) {
+            lastSessionEndNanos = 0;
+        }
         SamplerSession session = samplerSession;
         samplerSession = null;
         StackSampler.stop(session);
@@ -403,8 +439,9 @@ public final class ClientFrameMonitor {
                 avgFps, minFpsValue,
                 BASELINE.isLearned() ? BASELINE.mean() : 0, maxFrameMs,
                 gcCount, gcPauseMs, maxGcPauseMs, maxHeapAfterGc,
-                reportFile, null, null);
-        TickSleuth.LOGGER.info("[TickSleuth] Client analysis finished: {} – {}", type.displayName(), LagNotifier.details(event));
+                reportFile, null, null, loadingAt);
+        TickSleuth.LOGGER.info("[TickSleuth] Client analysis finished: {} – {}{}", type.displayName(), LagNotifier.details(event),
+                loadingAt >= 0 ? " – loading phase, not rated" : "");
 
         int timelineSeconds = Math.min(TIMELINE_CAPACITY, secs + REPORT_LEAD_SECONDS);
         int[][] timeline = {SEC_FPS_TENTHS.copyLast(timelineSeconds), SEC_MAX_FRAME_MS.copyLast(timelineSeconds)};
@@ -415,9 +452,12 @@ public final class ClientFrameMonitor {
 
         // Auswertung im Hintergrund (nach dem Stopp des Samplers), Meldung zurück auf dem Render-Thread
         TickSleuthWorker.submit("Client analysis", () -> {
-            ProfileResult profile = session != null && session.result() != null
+            ProfileResult analysedProfile = session != null && session.result() != null
                     ? ModCostAnalyzer.analyzeClient(session.result(), (int) Math.min(Integer.MAX_VALUE, framesInWindow), windowSeconds, render)
                     : null;
+            // 1.0.1: Ladephase – keine Hauptursache
+            ProfileResult profile = analysedProfile != null && event.loadingPhase()
+                    ? analysedProfile.withoutMainCause(Txt.of("ticksleuth.cause.loading_phase")) : analysedProfile;
             LagEvent withProfile = event.withProfile(profile);
             if (profile != null) {
                 try {
@@ -490,8 +530,11 @@ public final class ClientFrameMonitor {
         if (!event.manual() && LagNotifier.isRepeat(event, now)) {
             return; // gleiche, unveränderte Ursache wie zuletzt
         }
-        lastChatNanos = now;
-        LagNotifier.remember(event, now);
+        if (!event.loadingPhase()) {
+            // Ladephase: kurze Meldung, sperrt aber keine echte Lag-Meldung danach
+            lastChatNanos = now;
+            LagNotifier.remember(event, now);
+        }
         Minecraft mc = Minecraft.getInstance();
         // Der Link zu /ticksleuth spikes funktioniert nur im Einzelspieler (Befehl läuft auf dem Server).
         mc.gui.getChat().addMessage(LagNotifier.buildMessage(event, mc.hasSingleplayerServer()).copy()

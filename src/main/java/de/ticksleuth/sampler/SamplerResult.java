@@ -80,7 +80,8 @@ public record SamplerResult(de.ticksleuth.i18n.Txt backend, int intervalMs, doub
      * @param viaMixinMs davon in Vanilla-/Fremd-Code, der durch ein Mixin dieser Mod läuft
      * @param wrappedMs  Code, den eine durchreichende Mixin-Hülle der Mod (wrapOperation/redirect …)
      *                   umschließt – zählt NICHT als verursacht, die Mod hängt sich nur dazwischen
-     * @param topMethods teuerste Methoden der Mod (jeweils ihr oberster Frame je Sample)
+     * @param topMethods teuerste Methoden der Mod: der Verursacher-Frame je Sample, nur eigene Zeit (seit 1.0.1; vorher der
+     *                   innerste Frame der Mod inklusive aufgerufener Mods – Hüllen und Event-Verteiler wirkten dadurch teuer)
      */
     public record ModSample(ModKey mod, double selfMs, double totalMs, double culpritMs, double viaMixinMs,
                             double wrappedMs, List<MethodCost> topMethods) {

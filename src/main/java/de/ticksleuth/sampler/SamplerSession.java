@@ -155,7 +155,7 @@ public final class SamplerSession {
             FrameInfo fr = frames[i];
             if (fr.isModFrame() && seen.add(fr.mod())) {
                 f.involved.merge(fr.mod(), weightMs, Double::sum);
-                f.modMethods.merge(fr.mod().displayName() + "|" + fr.display() + (fr.mixinMod() != null ? " (Mixin)" : ""),
+                f.modMethods.merge(fr.mod().name() + "|" + fr.display() + (fr.mixinMod() != null ? " (Mixin)" : ""),
                         weightMs, Double::sum);
             }
         }
@@ -301,18 +301,16 @@ public final class SamplerSession {
         int selfIdx = Culprits.selfIndex(frames, count);
         g.mod(frames[selfIdx].mod()).self += weightMs;
 
-        // Gesamtzeit + teuerste Methoden (oberster Frame je Mod)
+        // Gesamtzeit je beteiligter Mod (inklusive aufgerufener Mods). Die teuersten Methoden zählen dagegen nur die
+        // Zeit, in der die Mod selbst Verursacher ist (culpritBucket) – sonst stand eine Hülle oder ein Event-Verteiler
+        // (wrapOperation-Mixin, EventFactory#invoke …) mit der Zeit aller darunter laufenden Mods in der Liste (1.0.1).
         Set<ModKey> seen = new HashSet<>();
         for (int i = 0; i < count; i++) {
-            FrameInfo f = frames[i];
-            ModKey mod = f.mod();
+            ModKey mod = frames[i].mod();
             if (mod.equals(ModKey.JAVA) || !seen.add(mod)) {
                 continue;
             }
-            ModAgg m = g.mod(mod);
-            m.total += weightMs;
-            String mixinFrom = f.mixinMod() != null ? f.mixinMod().displayName() : null;
-            m.methods.merge(f.display() + (mixinFrom != null ? "|" + mixinFrom : ""), weightMs, Double::sum);
+            g.mod(mod).total += weightMs;
         }
 
         // Verursacher: innerste echte Mod (vom Blatt aus gesucht); sonst Vanilla-/NeoForge-Teilsystem;
@@ -352,7 +350,8 @@ public final class SamplerSession {
             if (f.mixinMod() != null) {
                 m.viaMixin += weightMs;
             }
-            return de.ticksleuth.i18n.Labels.MOD + f.mod().displayName();
+            m.methods.merge(f.mixinMod() != null ? f.display() + "|" + f.mixinMod().displayName() : f.display(), weightMs, Double::sum);
+            return de.ticksleuth.i18n.Labels.MOD + f.mod().name(); // sprachneutral (Schlüssel), Anzeige über Labels.bucket
         }
         int hit = -1;
         for (int i = 0; i < count && hit < 0; i++) {

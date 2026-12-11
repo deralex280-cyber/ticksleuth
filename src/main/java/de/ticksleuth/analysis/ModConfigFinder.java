@@ -39,6 +39,17 @@ public final class ModConfigFinder {
     /** Optionen mit diesen Wörtern sind nie eine Leistungs-Empfehlung. */
     private static final Set<String> NEVER = Set.of("debug", "log", "logging", "verbose", "color", "colour", "sound", "volume",
             "key", "keybind", "texture", "language", "lang", "version", "chat", "message", "tooltip", "hud", "gui", "button");
+    /**
+     * Freischalt-Schalter (1.0.1): Manche Mods legen weitere Config-Dateien bzw. Optionen erst an, wenn ein Schalter wie
+     * "enabledExtendedConfigs: false" umgestellt wird. Erkannt am Namen: ein Config-Wort UND ein "mehr"-Wort (im Namen
+     * oder im Kommentar darüber), Wert false/off/no.
+     */
+    private static final Set<String> GATE_NOUNS = Set.of("config", "configs", "configuration", "configurations", "settings",
+            "options", "cfg");
+    private static final Set<String> GATE_MORE = Set.of("extended", "advanced", "expert", "extra", "additional", "detailed",
+            "more", "full");
+    private static final Pattern GATE_COMMENT = Pattern.compile("(?i)\\b(extended|advanced|expert|extra|additional|detailed|more)\\b");
+    private static final int MAX_GATES = 2;
 
     /** Wofür eine Option gesucht wird. */
     public enum Purpose {
@@ -81,10 +92,16 @@ public final class ModConfigFinder {
     /**
      * @param files   geprüfte Dateien (relativ zum Config-Ordner bzw. zum Spielordner)
      * @param options passende Optionen (höchstens {@value #MAX_OPTIONS})
+     * @param gates   ausgeschaltete Freischalt-Schalter für weitere Optionen ("enabledExtendedConfigs = false"), leer = keine
      */
-    public record Result(List<String> files, List<Option> options) {
+    public record Result(List<String> files, List<Option> options, List<Option> gates) {
         public boolean found() {
             return !options.isEmpty();
+        }
+
+        /** Keine passende Option, aber ein Schalter, der weitere Optionen freigibt. */
+        public boolean gated() {
+            return options.isEmpty() && !gates.isEmpty();
         }
     }
 
@@ -96,6 +113,7 @@ public final class ModConfigFinder {
         List<Path> files = configFiles(modId);
         List<String> names = new ArrayList<>();
         List<Option> options = new ArrayList<>();
+        List<Option> gates = new ArrayList<>();
         for (Path f : files) {
             String rel = display(f);
             String lower = f.getFileName().toString().toLowerCase(Locale.ROOT);
@@ -104,16 +122,19 @@ public final class ModConfigFinder {
                 continue;
             }
             names.add(rel);
-            if (options.size() < MAX_OPTIONS) {
-                scan(f, rel, purpose, options);
+            if (options.size() < MAX_OPTIONS || gates.size() < MAX_GATES) {
+                scan(f, rel, purpose, options, gates);
             }
         }
-        return new Result(List.copyOf(names), List.copyOf(options.size() > MAX_OPTIONS ? options.subList(0, MAX_OPTIONS) : options));
+        return new Result(List.copyOf(names), List.copyOf(options.size() > MAX_OPTIONS ? options.subList(0, MAX_OPTIONS) : options),
+                List.copyOf(gates.size() > MAX_GATES ? gates.subList(0, MAX_GATES) : gates));
     }
 
     /**
      * Empfehlungstext: gefundene Optionen mit Datei und Wert, sonst die klare Aussage, dass es keine
-     * passende Einstellung gibt.
+     * passende Einstellung gibt – ausdrücklich OHNE den Eindruck, die Config sei kaputt (1.0.1, Spielerbericht: "hat dafür
+     * keine Einstellung (geprüft: …)" wurde als Fehler in der Datei gelesen). Gibt es einen ausgeschalteten
+     * Freischalt-Schalter, wird er mit Datei und Wert genannt.
      *
      * @param what   wofür ("die Darstellung", "die Rechenlast" …)
      * @param change wie ändern ("probeweise verringern bzw. abschalten")
@@ -136,8 +157,12 @@ public final class ModConfigFinder {
         if (r.files().isEmpty()) {
             return de.ticksleuth.i18n.L.tr("ticksleuth.config_finder.no_file", modName);
         }
+        if (r.gated()) {
+            Option g = r.gates().get(0);
+            return de.ticksleuth.i18n.L.tr("ticksleuth.config_finder.gate", modName, g.text(), g.file());
+        }
         return de.ticksleuth.i18n.L.tr("ticksleuth.config_finder.no_option", modName,
-                String.join(", ", r.files().stream().limit(3).toList()) + (r.files().size() > 3 ? " …" : ""));
+                de.ticksleuth.i18n.L.joinLimited(r.files(), 3));
     }
 
     // ------------------------------------------------------------------ Dateien
@@ -221,7 +246,7 @@ public final class ModConfigFinder {
     private static final Pattern ASSIGN = Pattern.compile("^\\s*\"?([A-Za-z0-9_.\\-]+)\"?\\s*[=:]\\s*(.*?)\\s*,?\\s*$");
     private static final Pattern SECTION = Pattern.compile("^\\s*\\[+\\s*\"?([^\\]\"]+)\"?\\s*\\]+\\s*$");
 
-    private static void scan(Path f, String rel, Purpose purpose, List<Option> out) {
+    private static void scan(Path f, String rel, Purpose purpose, List<Option> out, List<Option> gates) {
         List<String> lines;
         try {
             if (Files.size(f) > MAX_FILE_BYTES) {
@@ -264,18 +289,42 @@ public final class ModConfigFinder {
             if (value.startsWith("{") || value.startsWith("[")) {
                 continue; // Abschnitt bzw. Liste, keine einzelne Einstellung
             }
-            if (!matches(name, purpose)) {
+            String full = section.isEmpty() ? name : "[" + section + "] " + name;
+            if (gates.size() < MAX_GATES && isGate(name, value, optionComment)) {
+                gates.add(new Option(rel, full, value, optionComment));
+                continue;
+            }
+            if (out.size() >= MAX_OPTIONS || !matches(name, purpose)) {
                 continue;
             }
             if (value.length() > 24) {
                 value = value.substring(0, 24) + "…";
             }
-            String full = section.isEmpty() ? name : "[" + section + "] " + name;
             out.add(new Option(rel, full, value, optionComment));
-            if (out.size() >= MAX_OPTIONS) {
-                return;
-            }
         }
+    }
+
+    /**
+     * Ausgeschalteter Freischalt-Schalter: Name enthält ein Config-Wort ("configs", "settings" …) und ein "mehr"-Wort
+     * ("extended", "advanced" …) – im Namen oder im Kommentar darüber –, Wert false/off/no. Beispiel:
+     * {@code enabledExtendedConfigs: false} mit dem Kommentar "Toggles advanced configuration files".
+     */
+    static boolean isGate(String name, String value, String comment) {
+        String v = value.replace("\"", "").replace("'", "").strip().toLowerCase(Locale.ROOT);
+        if (!v.equals("false") && !v.equals("off") && !v.equals("no")) {
+            return false;
+        }
+        boolean noun = false;
+        boolean more = false;
+        for (String word : name.split("(?<=[a-z0-9])(?=[A-Z])|[_\\-.\\s]+")) {
+            String w = word.toLowerCase(Locale.ROOT);
+            if (NEVER.contains(w)) {
+                return false;
+            }
+            noun |= GATE_NOUNS.contains(w);
+            more |= GATE_MORE.contains(w);
+        }
+        return noun && (more || GATE_COMMENT.matcher(comment).find());
     }
 
     /**

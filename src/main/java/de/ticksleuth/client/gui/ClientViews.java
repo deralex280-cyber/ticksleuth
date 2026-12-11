@@ -104,8 +104,8 @@ final class ClientViews {
         if (e != null) {
             Assessment a = e.assessment();
             v.h(L.tr("ticksleuth.cv.latest_analysis", time(e.start())), View.WHITE);
-            v.p(L.tr("ticksleuth.gui.health", a.health()) + " · " + LagNotifier.details(e),
-                    a.health() >= 75 ? View.GREEN : a.health() >= 50 ? View.GOLD : View.RED);
+            v.p((a.health() < 0 ? L.tr("ticksleuth.gui.health_not_rated") : L.tr("ticksleuth.gui.health", a.health())) + " · " + LagNotifier.details(e),
+                    a.health() < 0 ? View.GRAY : a.health() >= 75 ? View.GREEN : a.health() >= 50 ? View.GOLD : View.RED);
             RenderAnalysis ra = e.profile() != null ? e.profile().render() : null;
             if (ra != null) {
                 v.p(L.tr("ticksleuth.cv.most_expensive_per_frame", String.join(" · ", ra.parts().stream()

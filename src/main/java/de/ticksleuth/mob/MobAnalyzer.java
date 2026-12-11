@@ -361,12 +361,12 @@ public final class MobAnalyzer {
             inv.sort(Map.Entry.<ModKey, Double>comparingByValue().reversed());
             for (Map.Entry<ModKey, Double> e : inv) {
                 double involved = e.getValue() / f.totalMs;
-                double caused = causedByMod.getOrDefault(e.getKey().displayName(), 0.0) / f.totalMs;
+                double caused = causedByMod.getOrDefault(e.getKey().name(), 0.0) / f.totalMs;
                 if (involved < 0.03 && caused < 0.03) {
                     continue;
                 }
                 String methods = String.join(", ", f.modMethods.entrySet().stream()
-                        .filter(x -> x.getKey().startsWith(e.getKey().displayName() + "|"))
+                        .filter(x -> x.getKey().startsWith(e.getKey().name() + "|"))
                         .sorted(Map.Entry.<String, Double>comparingByValue().reversed()).limit(3)
                         .map(x -> x.getKey().substring(x.getKey().indexOf('|') + 1)).toList());
                 String advice = caused >= MIN_SHARE ? ModConfigFinder.advice(e.getKey().displayName(),
@@ -583,12 +583,12 @@ public final class MobAnalyzer {
             }
             if (!ways.isEmpty()) {
                 List<String> merged = new ArrayList<>();
-                merged.add(L.tr("ticksleuth.mob.path.check_ways", String.join(" · ", ways.stream().limit(6).toList()) + (ways.size() > 6 ? " …" : "")));
+                merged.add(L.tr("ticksleuth.mob.path.check_ways", L.joinLimited(" · ", ways, 6)));
                 merged.addAll(actions);
                 actions = new LinkedHashSet<>(merged);
             }
             String sev = fs.stream().anyMatch(f -> f.finding().severity().equals(HIGH)) ? HIGH : first.severity();
-            String text = L.tr("ticksleuth.mob.merged.text", String.join(", ", names.stream().limit(8).toList()) + (names.size() > 8 ? " …" : ""),
+            String text = L.tr("ticksleuth.mob.merged.text", L.joinLimited(names, 8),
                     names.size(), first.text());
             String subject = L.tr(villagers ? "ticksleuth.mob.merged.villagers" : "ticksleuth.mob.merged.mobs", names.size());
             out.add(new MobReport.Finding(sev, L.tr("ticksleuth.mob." + e.getKey() + ".title_many", subject), text,
@@ -717,8 +717,8 @@ public final class MobAnalyzer {
     /** Für den Befehl: Name der Mob-Gruppe. */
     static String describeTypes(Map<String, Integer> types) {
         Set<String> parts = new LinkedHashSet<>();
-        types.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(3)
+        types.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
                 .forEach(e -> parts.add(e.getValue() + "× " + e.getKey().replace("minecraft:", "")));
-        return String.join(", ", parts) + (types.size() > 3 ? " …" : "");
+        return L.joinLimited(parts, 3);
     }
 }

@@ -58,13 +58,14 @@ public final class ReportCommand {
 
     private static void showEvent(CommandSourceStack src, LagEvent e, boolean full) {
         Assessment a = e.assessment();
-        ChatFormatting hc = a.health() >= 75 ? ChatFormatting.GREEN : a.health() >= 50 ? ChatFormatting.GOLD : ChatFormatting.RED;
+        ChatFormatting hc = a.health() < 0 ? ChatFormatting.GRAY
+                : a.health() >= 75 ? ChatFormatting.GREEN : a.health() >= 50 ? ChatFormatting.GOLD : ChatFormatting.RED;
         send(src, Component.literal(L.tr("ticksleuth.cmd.report.title", MonitorCommands.sideLabel(e.side()), L.dateTime(e.start())))
                 .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD));
         String healthHover = L.tr("ticksleuth.cmd.report.deductions") + "\n" + String.join("\n", a.healthNotes()) + "\n\n"
                 + L.tr("ticksleuth.cmd.report.thresholds", a.thresholds());
         send(src, Component.literal(L.tr("ticksleuth.cmd.report.health")).withStyle(ChatFormatting.GRAY)
-                .append(Component.literal(a.health() + "/100").withStyle(hc, ChatFormatting.BOLD))
+                .append(Component.literal(a.health() < 0 ? L.tr("ticksleuth.cmd.report.not_rated") : a.health() + "/100").withStyle(hc, ChatFormatting.BOLD))
                 .append(Component.literal("  " + String.join(" · ", a.healthNotes().stream().limit(3).toList())).withStyle(ChatFormatting.GRAY))
                 .withStyle(s -> s.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
                         Component.literal(healthHover)))));

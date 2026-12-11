@@ -110,6 +110,7 @@ public final class TickSleuth {
     private static void onServerStarted(ServerStartedEvent event) {
         // Aufwärmzeit erst ab hier zählen – das Laden der Welt davor ist kein Lag.
         ServerTickMonitor.restartWarmup();
+        de.ticksleuth.monitor.LoadingPhase.SERVER.begin(System.nanoTime());
         de.ticksleuth.monitor.MonitorMode mode = de.ticksleuth.monitor.MonitorControl.mode();
         LOGGER.info("[TickSleuth] Server started ({}). Monitor mode: {}.",
                 event.getServer().isDedicatedServer() ? "dedicated server" : "singleplayer/integrated server",
@@ -124,6 +125,7 @@ public final class TickSleuth {
         if (event.getEntity() instanceof ServerPlayer player && !player.server.isDedicatedServer()
                 && player.server.isSingleplayerOwner(player.getGameProfile())) {
             ServerTickMonitor.restartWarmup();
+            de.ticksleuth.monitor.LoadingPhase.SERVER.begin(System.nanoTime());
         }
     }
 

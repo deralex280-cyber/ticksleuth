@@ -59,7 +59,19 @@ public final class Labels {
         if (id.startsWith(WAIT)) {
             return L.tr("ticksleuth.bucket.wait", waitReason(id.substring(WAIT.length())));
         }
+        if (id.startsWith(MOD)) {
+            return MOD + modName(id.substring(MOD.length()));
+        }
         return id;
+    }
+
+    /**
+     * Mod-Name aus einem Sampler-Topf ("Mod: &lt;Name&gt;", sprachneutral) für die Anzeige: mitgelieferte Mods mit Zusatz
+     * "(mitgeliefert von …)" in der aktuellen Sprache, alle anderen unverändert.
+     */
+    public static String modName(String name) {
+        de.ticksleuth.attribution.ModKey key = de.ticksleuth.attribution.ModResolver.bundledByName(name);
+        return key != null ? key.displayName() : name;
     }
 
     /** Thread-Gruppe ("Server thread", "Vanilla workers", "C2ME: c2me-worker-#", "… (worldgen)"). */

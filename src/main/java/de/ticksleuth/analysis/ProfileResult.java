@@ -60,6 +60,18 @@ public record ProfileResult(ProfileData.Kind kind, double durationSeconds, int t
     public static final String UNIT_TICK = "tick";
     public static final String UNIT_FRAME = "frame";
 
+    /**
+     * 1.0.1: Kopie ohne Hauptursache – für Analysen in der Ladephase nach dem Weltbeitritt, deren Werte keiner Mod angelastet
+     * werden dürfen.
+     *
+     * @param reason warum es keine Hauptursache gibt
+     */
+    public ProfileResult withoutMainCause(Txt reason) {
+        return new ProfileResult(kind, durationSeconds, ticks, avgTickMs, measuredMsPerTick, mods, types, dimensionMsPerTick,
+                normalAgeSeconds, null, reason, null, sampler, instrUnattributedShare, samplerUnattributedShare, overhead, unit,
+                loadMsPerTick, world, render);
+    }
+
     /** @return true bei Client-Analysen (Werte pro Bild statt pro Tick) */
     public boolean perFrame() {
         return UNIT_FRAME.equals(unit);

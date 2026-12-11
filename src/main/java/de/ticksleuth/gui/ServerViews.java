@@ -181,7 +181,8 @@ public final class ServerViews {
         }
         Assessment as = e.assessment();
         v.h(L.tr("ticksleuth.gui.latest", eventTitle(e)));
-        v.p(L.tr("ticksleuth.gui.health", as.health()), healthColor(as.health()));
+        v.p(as.health() < 0 ? L.tr("ticksleuth.gui.health_not_rated") : L.tr("ticksleuth.gui.health", as.health()),
+                as.health() < 0 ? View.GRAY : healthColor(as.health()));
         v.note(String.join(" · ", as.healthNotes().stream().limit(3).toList()));
         v.p(LagNotifier.details(e), View.GRAY);
         v.p(L.tr("ticksleuth.cmd.report.lag_types", String.join(" · ", as.lagTypes().stream().map(Assessment.LagShare::label).toList())), View.GOLD);

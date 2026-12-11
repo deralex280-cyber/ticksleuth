@@ -542,10 +542,16 @@ public final class WorldAnalyzer {
                 break;
             }
             String k = e.getKey();
-            Object name = k.startsWith(Labels.MOD) ? k.substring(Labels.MOD.length()) : Txt.bucket(k);
+            Object name = k.startsWith(Labels.MOD) ? Txt.modName(k.substring(Labels.MOD.length())) : Txt.bucket(k);
             parts.add(Txt.of("ticksleuth.world.handler_ms", name, e.getValue()));
         }
-        return parts.isEmpty() ? null : Txt.join(", ", parts);
+        if (parts.isEmpty()) {
+            return null;
+        }
+        // mehr Handler als angezeigt → "+N weitere" (nie mitten in einem Namen kürzen)
+        return handlers.size() > parts.size()
+                ? Txt.join(" ", List.of(Txt.join(", ", parts), Txt.of("ticksleuth.list.more", handlers.size() - parts.size())))
+                : Txt.join(", ", parts);
     }
 
     /** Kurzurteil + Empfehlungen einer Dimension. */

@@ -41,6 +41,11 @@ public record Txt(String key, List<Object> args) implements Localized {
         return new Txt("@bucket", Collections.singletonList(id));
     }
 
+    /** Mod-Name aus einem Sampler-Topf (Anzeige über {@link Labels#modName}). */
+    public static Txt modName(String name) {
+        return new Txt("@modname", Collections.singletonList(name));
+    }
+
     /** Thread-Gruppe ("Server thread" …). */
     public static Txt group(String id) {
         return new Txt("@group", Collections.singletonList(id));
@@ -67,6 +72,7 @@ public record Txt(String key, List<Object> args) implements Localized {
                 case "@subsystem" -> Labels.subsystem(a0);
                 case "@wait" -> Labels.waitReason(a0);
                 case "@bucket" -> Labels.bucket(a0);
+                case "@modname" -> Labels.modName(a0);
                 case "@group" -> Labels.threadGroup(a0);
                 case "@join" -> {
                     StringBuilder sb = new StringBuilder();

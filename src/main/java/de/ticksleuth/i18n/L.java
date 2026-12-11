@@ -185,6 +185,121 @@ public final class L {
         return tr("ticksleuth.fmt.percent", Math.round(share * 100));
     }
 
+    // --------------------------------------------------------------------------------------------- Listen kürzen
+
+    /**
+     * Verbindet höchstens {@code limit} Einträge mit ", " und hängt bei mehr Einträgen "+N weitere" an ("A, B, C +2 weitere")
+     * statt "…" – so wird nie mitten in einem Namen gekürzt und die Zahl der fehlenden Einträge bleibt sichtbar.
+     */
+    public static String joinLimited(java.util.Collection<String> items, int limit) {
+        return joinLimited(", ", items, limit);
+    }
+
+    /** Wie {@link #joinLimited(java.util.Collection, int)}, mit eigenem Trenner (z. B. " · "). */
+    public static String joinLimited(String separator, java.util.Collection<String> items, int limit) {
+        StringBuilder b = new StringBuilder();
+        int n = 0;
+        for (String s : items) {
+            if (n == limit) {
+                break;
+            }
+            b.append(n++ > 0 ? separator : "").append(s);
+        }
+        return items.size() > n ? b + " " + tr("ticksleuth.list.more", items.size() - n) : b.toString();
+    }
+
+    /**
+     * Kürzt einen Satz für eine Zeile mit wenig Platz (Chat, Discord): nie mitten in einem Namen.
+     * <ol>
+     *   <li>am letzten Satzende ". " in der zweiten Hälfte (nicht in einer Klammer) – der erste Satz bleibt vollständig</li>
+     *   <li>sonst Liste nach ": " ("…: A 2 ms, B 1 ms, C 1 ms (Hinweis).") → hintere Einträge durch "+N weitere" ersetzen
+     *       (ein vorhandenes "+N weitere" wird mitgezählt); mindestens ein ganzer Eintrag bleibt, auch wenn die Zeile dann
+     *       bis zu einem Drittel länger wird</li>
+     *   <li>sonst an der letzten Wortgrenze mit "…"</li>
+     * </ol>
+     */
+    public static String shorten(String text, int max) {
+        if (text == null || text.length() <= max) {
+            return text;
+        }
+        int sentence = text.lastIndexOf(". ", max - 1);
+        // nicht innerhalb einer Klammer enden (z. B. "(bundled with A, B)")
+        while (sentence >= max / 2 && depthAt(text, sentence) > 0) {
+            sentence = text.lastIndexOf(". ", sentence - 1);
+        }
+        if (sentence >= max / 2) {
+            return text.substring(0, sentence + 1);
+        }
+        int colon = text.indexOf(": ");
+        if (colon > 0 && colon < max - 12) {
+            String head = text.substring(0, colon + 2);
+            java.util.List<String> items = splitTopLevel(text.substring(colon + 2));
+            int hidden = 0;
+            String probe = tr("ticksleuth.list.more", 7777);
+            int at = probe.indexOf("7777");
+            if (at >= 0) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile(" " + java.util.regex.Pattern.quote(probe.substring(0, at))
+                        + "(\\d+)" + java.util.regex.Pattern.quote(probe.substring(at + 4))).matcher(items.get(items.size() - 1));
+                if (m.find()) {
+                    // "C 2 ms +40 weitere (über alle Dimensionen)." → 40 schon verborgene Einträge mitzählen
+                    hidden = Integer.parseInt(m.group(1));
+                    String last = items.get(items.size() - 1);
+                    items.set(items.size() - 1, last.substring(0, m.start()) + last.substring(m.end()));
+                }
+            }
+            if (items.size() >= 2) {
+                String s = null;
+                for (int k = items.size() - 1; k >= 1; k--) {
+                    s = head + String.join(", ", items.subList(0, k)) + " " + tr("ticksleuth.list.more", items.size() - k + hidden)
+                            + (text.endsWith(".") ? "." : "");
+                    if (s.length() <= max) {
+                        return s;
+                    }
+                }
+                if (s.length() <= max + max / 3) {
+                    return s; // ein einzelner langer Name: lieber etwas länger als mitten im Namen abschneiden
+                }
+            }
+        }
+        int space = text.lastIndexOf(' ', max - 1);
+        String cut = space >= max / 2 ? text.substring(0, space) : text.substring(0, max - 1);
+        return cut.replaceAll("[\\s,;:–-]+$", "") + "…";
+    }
+
+    /** Teilt an ", " – aber nur außerhalb von Klammern ("Ponder (mitgeliefert von A, B) 2 ms" bleibt ein Eintrag). */
+    private static java.util.List<String> splitTopLevel(String s) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        int depth = 0;
+        int start = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '(' || c == '[') {
+                depth++;
+            } else if ((c == ')' || c == ']') && depth > 0) {
+                depth--;
+            } else if (depth == 0 && c == ',' && i + 1 < s.length() && s.charAt(i + 1) == ' ') {
+                out.add(s.substring(start, i));
+                start = i + 2;
+            }
+        }
+        out.add(s.substring(start));
+        return out;
+    }
+
+    /** Klammertiefe an Position {@code pos}. */
+    private static int depthAt(String s, int pos) {
+        int depth = 0;
+        for (int i = 0; i < pos && i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '(' || c == '[') {
+                depth++;
+            } else if ((c == ')' || c == ']') && depth > 0) {
+                depth--;
+            }
+        }
+        return depth;
+    }
+
     // --------------------------------------------------------------------------------------------- Sprachdateien
 
     private static Map<String, String> table(Lang lang) {

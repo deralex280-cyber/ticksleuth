@@ -167,7 +167,7 @@ public final class WorldCommands {
             if (sb.length() > 0) {
                 sb.append(" · ");
             }
-            String k = e.getKey().startsWith(Labels.MOD) ? e.getKey().substring(Labels.MOD.length()) : Labels.bucket(e.getKey());
+            String k = e.getKey().startsWith(Labels.MOD) ? Labels.modName(e.getKey().substring(Labels.MOD.length())) : Labels.bucket(e.getKey());
             sb.append(k).append(' ').append(f2(e.getValue())).append(" ms");
         }
         return sb.toString();
@@ -341,7 +341,7 @@ public final class WorldCommands {
             if (sb.length() > 0) {
                 sb.append(" · ");
             }
-            String k = e.getKey().startsWith(Labels.MOD) ? e.getKey().substring(Labels.MOD.length()) : Labels.bucket(e.getKey());
+            String k = e.getKey().startsWith(Labels.MOD) ? Labels.modName(e.getKey().substring(Labels.MOD.length())) : Labels.bucket(e.getKey());
             sb.append(k).append(' ').append(LagNotifier.percent(total > 0 ? e.getValue() / total : 0));
         }
         return sb.toString();

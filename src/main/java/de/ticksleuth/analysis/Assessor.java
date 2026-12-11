@@ -50,6 +50,15 @@ import java.util.Set;
 public final class Assessor {
 
     private static final double TICK_BUDGET_MS = 50.0;
+
+    /**
+     * Letzter Ausweg "Mod entfernen" – bei mitgelieferten Mods (Jar-in-Jar in anderen Mods, 1.0.1) nicht möglich: dann den
+     * Hinweis, dass sie in anderen Mods steckt und den Autoren gemeldet werden sollte.
+     */
+    static String removeLast(ModKey mod) {
+        return mod.bundled() ? L.tr("ticksleuth.advice.bundled_remove", mod.name(), L.joinLimited(mod.bundledBy(), 3))
+                : L.tr("ticksleuth.advice.remove_last");
+    }
     /** Kosten pro Instanz und Tick, ab denen eine Entity bzw. Block Entity als teuer gilt (µs). */
     private static final double EXPENSIVE_ENTITY_US = 300;
     private static final double EXPENSIVE_BLOCK_ENTITY_US = 50;
@@ -113,6 +122,9 @@ public final class Assessor {
         List<String> dims = w != null ? w.dimensions().stream().map(WorldAnalysis.DimensionCost::id).toList() : List.of();
 
         List<LagShare> lagTypes = serverLagTypes(event, p, load);
+        if (event.loadingPhase()) {
+            return loadingAssessment(event, p, lagTypes, warnings, th);
+        }
         List<ModRating> ratings = ratings(p, event.maxTickMs(), th, p.unitLabel());
         List<Problem> problems = new ArrayList<>();
         if (w != null) {
@@ -379,8 +391,8 @@ public final class Assessor {
             Confidence conf = Confidence.CERTAIN;
             for (TypeCost t : p.types()) {
                 if (t.id().equals(h.mainType()) && !t.mixinMods().isEmpty() && t.mod().equals(ModKey.MINECRAFT)) {
-                    who = L.tr("ticksleuth.problem.hotspot.who_mixins", String.join(", ",
-                            t.mixinMods().stream().limit(4).map(ModKey::displayName).toList()) + (t.mixinMods().size() > 4 ? " …" : ""));
+                    who = L.tr("ticksleuth.problem.hotspot.who_mixins",
+                            L.joinLimited(t.mixinMods().stream().map(ModKey::displayName).toList(), 4));
                     break;
                 }
             }
@@ -446,7 +458,7 @@ public final class Assessor {
                     if (colon > 0) {
                         ModKey owner = ModResolver.byNamespace(h.mainType().substring(0, colon));
                         ModConfigFinder.Result cfg = ModConfigFinder.find(owner.id(), ModConfigFinder.Purpose.SPAWN);
-                        if (cfg.found()) {
+                        if (cfg.found() || cfg.gated()) {
                             out.add(ModConfigFinder.advice(owner.displayName(), cfg, L.tr("ticksleuth.advice.spawns"),
                                     L.tr("ticksleuth.advice.spawns_less")));
                         }
@@ -528,9 +540,9 @@ public final class Assessor {
         if (owners.isEmpty()) {
             return List.of();
         }
-        List<String> top = owners.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(5)
+        List<String> all = owners.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
                 .map(e -> e.getKey() + " (" + e.getValue() + ")").toList();
-        return List.of(L.tr("ticksleuth.problem.dims.owners", String.join(", ", top) + (owners.size() > 5 ? " …" : "")));
+        return List.of(L.tr("ticksleuth.problem.dims.owners", L.joinLimited(all, 5)));
     }
 
     private static void worldgenProblems(ProfileResult p, WorldAnalysis w, List<LagShare> lagTypes, StaticEnvironment env,
@@ -627,7 +639,7 @@ public final class Assessor {
             }
             String removal;
             if (r.light() == Light.CRITICAL) {
-                actions.add(L.tr("ticksleuth.advice.remove_last"));
+                actions.add(removeLast(mod));
                 removal = ModContent.removalText(mod, dims);
             } else {
                 // Entfernen wird nicht empfohlen – der Hinweis steht aber bereit, falls jemand darüber nachdenkt
@@ -780,6 +792,9 @@ public final class Assessor {
         }
         types.add(share(LagType.CLIENT_RENDER, 1 - gc, L.tr("ticksleuth.lagshare.client", event.avgFps(), event.maxFrameMs())));
         types.sort(Comparator.comparingDouble(LagShare::share).reversed());
+        if (event.loadingPhase()) {
+            return loadingAssessment(event, p, types, warnings, th);
+        }
         List<ModRating> ratings = ratings(p, event.maxFrameMs(), th, p.unitLabel());
         List<Problem> problems = new ArrayList<>();
         de.ticksleuth.environment.ClientSnapshot client = de.ticksleuth.environment.ClientSnapshot.current();
@@ -813,11 +828,11 @@ public final class Assessor {
             }
             String removal;
             if (!c.hasContent()) {
-                actions.add(L.tr("ticksleuth.advice.visual_only"));
+                actions.add(mod.bundled() ? removeLast(mod) : L.tr("ticksleuth.advice.visual_only"));
                 removal = null;
             } else if (r.light() == Light.CRITICAL) {
                 actions.add(L.tr("ticksleuth.advice.send_report"));
-                actions.add(L.tr("ticksleuth.advice.remove_last"));
+                actions.add(removeLast(mod));
                 removal = ModContent.removalText(mod, List.of());
             } else {
                 actions.add(L.tr("ticksleuth.advice.send_report"));
@@ -848,6 +863,36 @@ public final class Assessor {
         return new Assessment(List.copyOf(types), List.copyOf(ratings),
                 List.copyOf(problems.size() > MAX_PROBLEMS ? problems.subList(0, MAX_PROBLEMS) : problems), health,
                 List.copyOf(notes), th.text(p.unitLabel()));
+    }
+
+    /**
+     * 1.0.1: Analyse aus der Ladephase nach dem Weltbeitritt ({@link de.ticksleuth.monitor.LoadingPhase}). Die Werte werden
+     * gezeigt (Lag-Arten, Mod-Liste im Bericht), aber nicht bewertet: keine Ampel pro Mod, keine Mod-Probleme, keine
+     * Hauptursache, Gesundheitswert -1 ("nicht bewertet"). Stattdessen ein Hinweis mit den in dieser Zeit beschäftigtsten Mods
+     * ("+N weitere") und die Umgebungshinweise (RAM, Java …), die nicht von den Messwerten abhängen.
+     */
+    private static Assessment loadingAssessment(LagEvent event, ProfileResult p, List<LagShare> lagTypes,
+                                                List<EnvironmentWarning> warnings, Thresholds th) {
+        List<String> busy = p.mods().stream()
+                .filter(m -> !m.mod().isInfrastructure() && m.bestMs() >= 0.05)
+                .sorted(Comparator.comparingDouble(ModCost::bestMs).reversed())
+                .map(m -> L.tr("ticksleuth.problem.loading.mod", m.mod().displayName(), m.bestMs(), p.unitLabel()))
+                .toList();
+        String what = L.tr("ticksleuth.problem.loading.what", event.loadingSeconds())
+                + (busy.isEmpty() ? "" : " " + L.tr("ticksleuth.problem.loading.busy", L.joinLimited(busy, 3)));
+        List<String> actions = List.of(L.tr(event.manual() ? "ticksleuth.problem.loading.action_manual"
+                : "ticksleuth.problem.loading.action"));
+        List<Problem> problems = new ArrayList<>();
+        environmentProblems(warnings, problems);
+        problems.sort(PROBLEM_ORDER);
+        // Anteil 0: im Chat "Wichtigster Hinweis" statt "Hauptursache (100 %)"
+        problems.add(0, new Problem("loading", L.tr("ticksleuth.problem.loading.title"), Light.OK, Confidence.CERTAIN, what, null,
+                null, 0, 0, 0, 0.0, actions, null, "TickSleuth"));
+        if (problems.size() > MAX_PROBLEMS) {
+            problems = new ArrayList<>(problems.subList(0, MAX_PROBLEMS));
+        }
+        return new Assessment(List.copyOf(lagTypes), List.of(), List.copyOf(problems), -1,
+                List.of(L.tr("ticksleuth.health.loading")), th.text(p.unitLabel()));
     }
 
     /**
@@ -900,7 +945,7 @@ public final class Assessor {
                         L.tr("ticksleuth.advice.purpose_particles_try")));
                 ModContent.Content c = ModContent.of(mod, List.of());
                 if (!c.hasContent()) {
-                    actions.add(L.tr("ticksleuth.advice.visual_only_particles"));
+                    actions.add(mod.bundled() ? removeLast(mod) : L.tr("ticksleuth.advice.visual_only_particles"));
                 } else {
                     removal = L.tr("ticksleuth.advice.if_removing", ModContent.removalText(mod, List.of()));
                 }
@@ -975,7 +1020,7 @@ public final class Assessor {
                 if (!m.modId().equals("minecraft") && m.cores() >= 0.3) {
                     who = m.modName();
                     ModConfigFinder.Result cfg = ModConfigFinder.find(m.modId(), ModConfigFinder.Purpose.RENDER);
-                    if (cfg.found()) {
+                    if (cfg.found() || cfg.gated()) {
                         actions.add(ModConfigFinder.advice(m.modName(), cfg, L.tr("ticksleuth.advice.purpose_visuals"),
                                 L.tr("ticksleuth.advice.purpose_visuals_try")));
                     }
@@ -1049,7 +1094,7 @@ public final class Assessor {
             }
             ModContent.Content c = ModContent.of(top, List.of());
             if (!c.hasContent()) {
-                actions.add(L.tr("ticksleuth.advice.visual_only"));
+                actions.add(top.bundled() ? removeLast(top) : L.tr("ticksleuth.advice.visual_only"));
             } else {
                 actions.add(L.tr("ticksleuth.advice.send_report"));
                 removal = L.tr("ticksleuth.advice.if_removing", ModContent.removalText(top, List.of()));

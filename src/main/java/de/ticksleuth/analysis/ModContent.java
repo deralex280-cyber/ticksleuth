@@ -52,6 +52,9 @@ public final class ModContent {
      * Warnung in Klartext für "Mod entfernen" oder Hinweis "gefahrlos entfernbar".
      */
     public static String removalText(ModKey mod, Collection<String> dimensionIds) {
+        if (mod.bundled()) {
+            return de.ticksleuth.i18n.L.tr("ticksleuth.removal.bundled", mod.name(), de.ticksleuth.i18n.L.joinLimited(mod.bundledBy(), 3));
+        }
         Content c = of(mod, dimensionIds);
         if (!c.hasContent()) {
             return de.ticksleuth.i18n.L.tr("ticksleuth.removal.safe");

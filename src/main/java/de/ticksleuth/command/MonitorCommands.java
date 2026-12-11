@@ -138,6 +138,11 @@ final class MonitorCommands {
         if (warmup > 0) {
             return Component.literal(L.tr("ticksleuth.cmd.status.warmup", warmup)).withStyle(ChatFormatting.GRAY);
         }
+        int loading = de.ticksleuth.monitor.LoadingPhase.SERVER.seconds(System.nanoTime());
+        if (loading >= 0) {
+            // 1.0.1: Ladephase – Analysen darin werden nicht bewertet
+            return Component.literal(L.tr("ticksleuth.cmd.status.loading", loading)).withStyle(ChatFormatting.GRAY);
+        }
         if (!ServerLagDetector.BASELINE.isLearned()) {
             return Component.literal(L.tr("ticksleuth.cmd.status.learning", ServerLagDetector.BASELINE.samples())).withStyle(ChatFormatting.GRAY);
         }

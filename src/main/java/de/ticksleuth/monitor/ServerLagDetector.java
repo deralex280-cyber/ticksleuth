@@ -77,6 +77,8 @@ public final class ServerLagDetector {
     private static long gcPauseMs;
     private static long maxGcPauseMs;
     private static int maxHeapAfterGc;
+    /** 1.0.1: Fenster begann in der Ladephase – Sekunden seit deren Beginn, sonst -1. */
+    private static int windowLoadingSeconds = -1;
 
     private static long lastSessionEndNanos;
     /** Automatische Analysen ohne Normalphase dazwischen; verlängert die Abklingzeit (gegen Berichtsflut). */
@@ -126,6 +128,8 @@ public final class ServerLagDetector {
         Instrumentation.end();
         StackSampler.stop(samplerSession);
         samplerSession = null;
+        LoadingPhase.SERVER.reset();
+        windowLoadingSeconds = -1;
         lastNormal = null;
         lastNormalNanos = 0;
         lastSessionEndNanos = 0;
@@ -199,6 +203,15 @@ public final class ServerLagDetector {
         boolean lagSecond = secMsptLag || secTpsLag || spike || gcPause;
         elevated = warm && !special && (msptLag || relLag || tpsLag);
 
+        // 1.0.1: Ladephase nach Serverstart/Weltbeitritt – ruhig = keine Spitze, keine lange GC-Pause, mindestens halbe Ziel-TPS
+        if (LoadingPhase.SERVER.onSecond(now, special ? null : !spike && !gcPause && tps >= target * 0.5,
+                TickSleuthConfig.get(TickSleuthConfig.WARMUP_SECONDS)) && !active) {
+            // Ladephase vorbei: Abklingzeit der Ladephasen-Analyse gilt nicht für echten Lag danach
+            lastSessionEndNanos = 0;
+            consecutiveSessions = 0;
+        }
+        boolean loading = LoadingPhase.SERVER.active();
+
         // Dauerlast-Bremse: erst nach einer Minute Normalbetrieb wieder die kurze Abklingzeit
         if (!lagSecond && !msptLag && !relLag && !tpsLag) {
             if (++normalStreak >= NORMAL_RESET_SECONDS) {
@@ -218,13 +231,14 @@ public final class ServerLagDetector {
         }
 
         if (!active && automatic) {
-            // 1) Basislinie nur mit eindeutig normalen Sekunden füttern
-            if (warm && !special && !lagSecond && !msptLag && !relLag && !tpsLag) {
+            // 1) Basislinie nur mit eindeutig normalen Sekunden füttern (nicht in der Ladephase)
+            if (warm && !special && !loading && !lagSecond && !msptLag && !relLag && !tpsLag) {
                 BASELINE.add(avgMs);
             }
-            // 2) Auslöser prüfen
+            // 2) Auslöser prüfen – in der Ladephase höchstens eine automatische Analyse
             boolean cooldownOver = lastSessionEndNanos == 0 || now - lastSessionEndNanos >= cooldownNanos();
-            if (warm && !special && cooldownOver && TickSleuthConfig.get(TickSleuthConfig.AUTO_PROFILING)) {
+            if (warm && !special && cooldownOver && !(loading && LoadingPhase.SERVER.autoAnalysed())
+                    && TickSleuthConfig.get(TickSleuthConfig.AUTO_PROFILING)) {
                 if (gcPause) {
                     start(now, false, LagType.GC, Txt.of("ticksleuth.trigger.gc_pause", gc.maxPauseMs), 0);
                 } else if (heapLag) {
@@ -242,7 +256,7 @@ public final class ServerLagDetector {
             }
             // 3) Ruhige Phase: gelegentlich eine kurze Normal-Stichprobe nehmen
             int intervalMinutes = TickSleuthConfig.get(TickSleuthConfig.NORMAL_SAMPLE_INTERVAL_MINUTES);
-            if (!active && warm && !special && intervalMinutes > 0 && normalStreak >= NORMAL_SAMPLE_MIN_STREAK
+            if (!active && warm && !special && !loading && intervalMinutes > 0 && normalStreak >= NORMAL_SAMPLE_MIN_STREAK
                     && (lastNormalNanos == 0 || now - lastNormalNanos >= intervalMinutes * 60L * SECOND_NANOS)) {
                 startNormalSample(now);
             }
@@ -301,11 +315,16 @@ public final class ServerLagDetector {
         maxGcPauseMs = 0;
         maxHeapAfterGc = 0;
         kind = isManual ? ProfileData.Kind.MANUAL : ProfileData.Kind.LAG;
+        windowLoadingSeconds = LoadingPhase.SERVER.seconds(now);
+        if (windowLoadingSeconds >= 0 && !isManual) {
+            LoadingPhase.SERVER.markAutoAnalysed();
+        }
         Instrumentation.begin(kind);
         Profiling.active = true;
         samplerSession = StackSampler.start(SamplerSession.Scope.SERVER);
-        TickSleuth.LOGGER.info("[TickSleuth] {} – analysis started for {} s ({}).",
-                isManual ? "Manual profiling" : "Lag detected", duration, trigger.get(de.ticksleuth.i18n.Lang.EN));
+        TickSleuth.LOGGER.info("[TickSleuth] {} – analysis started for {} s ({}){}.",
+                isManual ? "Manual profiling" : "Lag detected", duration, trigger.get(de.ticksleuth.i18n.Lang.EN),
+                windowLoadingSeconds >= 0 ? ", loading phase after joining (" + windowLoadingSeconds + " s) – not rated" : "");
     }
 
     /** Manueller Start per /ticksleuth start. @return false, wenn bereits ein Fenster läuft */
@@ -434,7 +453,7 @@ public final class ServerLagDetector {
                     LagNotifier.percent(result.instrUnattributedShare()), fmt(result.overhead().estimatedPercent()));
             LagEvent event = new LagEvent(0, start, secs, LagType.SERVER_TICK, "Server", false, Txt.of("ticksleuth.trigger.normal_sample"), 0,
                     result.avgTickMs(), result.avgTickMs(), (int) Math.round(peak), ServerTickMonitor.tps(secs), baseline,
-                    0, 0, 0, 0, 0, 0, 0, 0, LagReportWriter.normalFileName(start), result, null);
+                    0, 0, 0, 0, 0, 0, 0, 0, LagReportWriter.normalFileName(start), result, null, -1);
             try {
                 var env = de.ticksleuth.environment.EnvironmentService.staticEnvironment();
                 List<de.ticksleuth.environment.EnvironmentWarning> warnings = env != null
@@ -485,9 +504,15 @@ public final class ServerLagDetector {
         }
         ProfileResult normal = lastNormal;
         long normalAge = (now - lastNormalNanos) / SECOND_NANOS;
+        int loadingAt = windowLoadingSeconds;
+        windowLoadingSeconds = -1;
         if (!manual) {
             lastSessionEndNanos = now;
-            consecutiveSessions++;
+            if (loadingAt < 0) {
+                consecutiveSessions++; // Ladephase zählt nicht zur Dauerlast-Bremse
+            } else if (!LoadingPhase.SERVER.active()) {
+                lastSessionEndNanos = 0; // Ladephase ist während der Analyse zu Ende gegangen
+            }
         }
 
         // Sofort wieder beendet (z. B. /ticksleuth stop): Werte der letzten 20 Ticks verwenden
@@ -510,20 +535,23 @@ public final class ServerLagDetector {
                 baseline,
                 0, 0, 0, 0,
                 gcCount, gcPauseMs, maxGcPauseMs, maxHeapAfterGc,
-                reportFile, null, null);
+                reportFile, null, null, loadingAt);
 
-        TickSleuth.LOGGER.info("[TickSleuth] Analysis finished: {} – avg {} ms, peak {} ms, longest tick {} ms, min TPS {}, GC {} ms ({}x).",
+        TickSleuth.LOGGER.info("[TickSleuth] Analysis finished: {} – avg {} ms, peak {} ms, longest tick {} ms, min TPS {}, GC {} ms ({}x){}.",
                 type.displayName(), fmt(event.avgMspt()), fmt(event.peakMspt()), event.maxTickMs(),
-                fmt(event.minTps()), gcPauseMs, gcCount);
+                fmt(event.minTps()), gcPauseMs, gcCount, loadingAt >= 0 ? " – loading phase, not rated" : "");
 
         // Daten auf dem Server-Thread kopieren; Auswertung, Bericht und Meldung im Hintergrund
         int timelineSeconds = Math.min(ServerTickMonitor.SECOND_CAPACITY, secs + REPORT_LEAD_SECONDS);
         ServerTickMonitor.ServerTimeline timeline = ServerTickMonitor.timeline(timelineSeconds);
         List<GcMonitor.GcEvent> gcEvents = GcMonitor.eventsSince(startNanos - REPORT_LEAD_SECONDS * SECOND_NANOS);
         TickSleuthWorker.submit("Lag analysis", () -> {
-            ProfileResult profile = data != null && data.serverTicks > 0
+            ProfileResult analysedProfile = data != null && data.serverTicks > 0
                     ? ModCostAnalyzer.analyze(data, session != null ? session.result() : null, normal, normalAge)
                     : null;
+            // 1.0.1: Ladephase – keine Hauptursache (die Werte gehören zum Laden der Welt, nicht zu einer Mod)
+            ProfileResult profile = analysedProfile != null && event.loadingPhase()
+                    ? analysedProfile.withoutMainCause(Txt.of("ticksleuth.cause.loading_phase")) : analysedProfile;
             LagEvent withProfile = event.withProfile(profile);
             // Phase 7: Bewertung – Lag-Arten mit Anteil, Ampel pro Mod, Probleme, Gesundheitswert.
             // Die größte Lag-Art wird zur Art des Ereignisses (Berichtsname passt sich an).
@@ -543,8 +571,9 @@ public final class ServerLagDetector {
                         if (top != event.type()) {
                             withProfile = withProfile.withType(top, LagReportWriter.fileName(event.start(), "server", top));
                         }
-                        TickSleuth.LOGGER.info("[TickSleuth] Lag types: {} · health score {}/100.", a.lagTypes().stream()
-                                .map(de.ticksleuth.analysis.Assessment.LagShare::label).toList(), a.health());
+                        TickSleuth.LOGGER.info("[TickSleuth] Lag types: {} · health score {}.", a.lagTypes().stream()
+                                .map(de.ticksleuth.analysis.Assessment.LagShare::label).toList(),
+                                a.health() < 0 ? "not rated (loading phase)" : a.health() + "/100");
                     }
                 } catch (RuntimeException ex) {
                     TickSleuth.LOGGER.warn("[TickSleuth] Assessment failed: {}", ex.toString(), ex);
@@ -552,7 +581,9 @@ public final class ServerLagDetector {
             }
             final LagEvent analysed = withProfile;
             if (profile != null) {
-                lastProfile = profile;
+                if (!event.loadingPhase()) {
+                    lastProfile = profile; // /ticksleuth mods: Ladephasen-Werte nicht als letzte Analyse anzeigen
+                }
                 if (profile.mainCause() != null) {
                     TickSleuth.LOGGER.info("[TickSleuth] Main cause: {} – {} ms/tick ({} of the tick time){}, {}.",
                             profile.mainCause().mod().displayName(), fmt(profile.mainCause().bestMs()),
@@ -569,7 +600,9 @@ public final class ServerLagDetector {
             LagHistory.add(analysed);
             LagReportWriter.submit(analysed, timeline, gcEvents);
             // Phase 8b: bei schweren Lags optional an Discord (läuft nach dem Schreiben des Berichts im selben Worker)
-            TickSleuthWorker.submit("Discord: automatic", () -> de.ticksleuth.share.DiscordShare.onAutoReport(analysed));
+            if (!analysed.loadingPhase()) { // Ladephase: nicht bewertet, nicht automatisch an Discord
+                TickSleuthWorker.submit("Discord: automatic", () -> de.ticksleuth.share.DiscordShare.onAutoReport(analysed));
+            }
             if (!silent) {
                 // Chat-Nachrichten nur auf dem Server-Thread senden
                 server.execute(() -> LagNotifier.notifyOps(server, analysed));

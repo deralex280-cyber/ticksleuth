@@ -41,3 +41,6 @@ desktop.ini
 
 ### Python ###
 __pycache__/
+
+# Spielerberichte (enthalten fremde private Daten) – nie einchecken, nie exportieren
+user-reports/

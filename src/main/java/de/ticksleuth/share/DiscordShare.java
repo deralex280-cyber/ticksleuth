@@ -223,7 +223,7 @@ public final class DiscordShare {
             StringBuilder v = new StringBuilder(cut(str(p, "what"), 300));
             JsonArray actions = arr(p, "actions");
             if (!actions.isEmpty()) {
-                v.append("\n➜ ").append(cut(actions.get(0).getAsString(), 350));
+                v.append("\n➜ ").append(L.shorten(actions.get(0).getAsString(), 350));
             }
             String rw = str(p, "removalWarning");
             if (rw != null && rw.startsWith(caution)) {
@@ -347,7 +347,7 @@ public final class DiscordShare {
             return;
         }
         var a = e.assessment();
-        boolean severe = a.health() < 50 || a.problems().stream().anyMatch(p -> p.light() == de.ticksleuth.analysis.Assessment.Light.CRITICAL);
+        boolean severe = a.health() >= 0 && a.health() < 50 || a.problems().stream().anyMatch(p -> p.light() == de.ticksleuth.analysis.Assessment.Light.CRITICAL);
         if (!severe) {
             return;
         }

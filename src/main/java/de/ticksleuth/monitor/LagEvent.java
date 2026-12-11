@@ -35,6 +35,8 @@ import java.time.Instant;
  * @param reportFile         Dateiname des gespeicherten Berichts
  * @param profile            Mod-Zuordnung des Fensters (null bei Client-Lags oder ohne Daten)
  * @param assessments        Bewertung in beiden Sprachen (Phase 10, Teil B) oder null; {@link #assessment()} liefert die der Thread-Sprache
+ * @param loadingSeconds     1.0.1: Fenster begann in der Ladephase nach dem Weltbeitritt – Sekunden seit deren Beginn; -1 = nein.
+ *                           Solche Analysen werden angezeigt, aber nicht bewertet ({@link LoadingPhase})
  */
 public record LagEvent(
         long id,
@@ -60,20 +62,26 @@ public record LagEvent(
         int heapAfterGcPercent,
         String reportFile,
         ProfileResult profile,
-        Bi<Assessment> assessments) {
+        Bi<Assessment> assessments,
+        int loadingSeconds) {
+
+    /** @return true, wenn das Fenster in der Ladephase nach dem Weltbeitritt begann (nicht bewertet) */
+    public boolean loadingPhase() {
+        return loadingSeconds >= 0;
+    }
 
     /** @return eine Kopie mit verfeinerter Lag-Art (und dazu passendem Berichtsnamen) */
     public LagEvent withType(LagType newType, String newReportFile) {
         return new LagEvent(id, start, durationSeconds, newType, side, manual, trigger, lagSeconds, avgMspt, peakMspt,
                 maxTickMs, minTps, baselineMspt, avgFps, minFps, baselineFps, maxFrameMs, gcCount, gcPauseMs,
-                maxGcPauseMs, heapAfterGcPercent, newReportFile, profile, assessments);
+                maxGcPauseMs, heapAfterGcPercent, newReportFile, profile, assessments, loadingSeconds);
     }
 
     /** @return eine Kopie mit Mod-Zuordnung */
     public LagEvent withProfile(ProfileResult profile) {
         return new LagEvent(id, start, durationSeconds, type, side, manual, trigger, lagSeconds, avgMspt, peakMspt,
                 maxTickMs, minTps, baselineMspt, avgFps, minFps, baselineFps, maxFrameMs, gcCount, gcPauseMs,
-                maxGcPauseMs, heapAfterGcPercent, reportFile, profile, assessments);
+                maxGcPauseMs, heapAfterGcPercent, reportFile, profile, assessments, loadingSeconds);
     }
 
     /** @return die Bewertung in der Sprache des aktuellen Threads oder null */
@@ -85,6 +93,6 @@ public record LagEvent(
     public LagEvent withAssessment(Bi<Assessment> a) {
         return new LagEvent(id, start, durationSeconds, type, side, manual, trigger, lagSeconds, avgMspt, peakMspt,
                 maxTickMs, minTps, baselineMspt, avgFps, minFps, baselineFps, maxFrameMs, gcCount, gcPauseMs,
-                maxGcPauseMs, heapAfterGcPercent, reportFile, profile, a);
+                maxGcPauseMs, heapAfterGcPercent, reportFile, profile, a, loadingSeconds);
     }
 }

@@ -145,6 +145,43 @@ public final class UiTestDriver {
         });
     }
 
+    /**
+     * 1.0.1 ({@code -Dticksleuth.uiTest.mode=loading}): Client-Analyse direkt nach dem Beitritt → als Ladephase gekennzeichnet
+     * (nicht bewertet); nach dem Ende der Ladephase (warmupSeconds + 20 ruhige Sekunden) eine zweite → normal bewertet.
+     */
+    private static void planLoading(Minecraft mc) {
+        then(100, () -> TickSleuth.LOGGER.info("[TickSleuth-UITest] Ladephase aktiv={} seit {} s; Analyse 1: {}",
+                de.ticksleuth.monitor.LoadingPhase.CLIENT.active(),
+                de.ticksleuth.monitor.LoadingPhase.CLIENT.seconds(System.nanoTime()), ClientFrameMonitor.startManual(4)));
+        then(100, () -> mc.setScreen(new TickSleuthScreen("overview", null)));
+        then(60, () -> {
+            shot(mc, "loading_overview");
+            mc.setScreen(null);
+        });
+        then(10, () -> {
+        });
+        STEPS.add(() -> {
+            // warten, bis die Ladephase vorbei ist (höchstens 6 min)
+            if (de.ticksleuth.monitor.LoadingPhase.CLIENT.active() && ticksInWorld < 20 * 400) {
+                step--;
+                wait = 20;
+                return;
+            }
+            TickSleuth.LOGGER.info("[TickSleuth-UITest] Ladephase aktiv={} nach {} Ticks in der Welt; Analyse 2: {}",
+                    de.ticksleuth.monitor.LoadingPhase.CLIENT.active(), ticksInWorld, ClientFrameMonitor.startManual(4));
+            wait = 160;
+        });
+        then(60, () -> mc.setScreen(new TickSleuthScreen("overview", null)));
+        then(40, () -> {
+            shot(mc, "rated_overview");
+            mc.setScreen(null);
+        });
+        then(20, () -> {
+            TickSleuth.LOGGER.info("[TickSleuth-UITest] Ladephasen-Test fertig");
+            mc.stop();
+        });
+    }
+
     private static void shot(Minecraft mc, String file) {
         Screenshot.grab(mc.gameDirectory, "ticksleuth_" + NAME + "_" + file + ".png", mc.getMainRenderTarget(), c -> {
         });
@@ -295,6 +332,10 @@ public final class UiTestDriver {
         }
         if ("language".equals(System.getProperty("ticksleuth.uiTest.mode"))) {
             planLanguage(mc);
+            return;
+        }
+        if ("loading".equals(System.getProperty("ticksleuth.uiTest.mode"))) {
+            planLoading(mc);
             return;
         }
         then(500, () -> TickSleuth.LOGGER.info("[TickSleuth-UITest] In der Welt als {}", mc.player.getGameProfile().getName()));

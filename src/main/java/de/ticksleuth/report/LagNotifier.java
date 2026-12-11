@@ -57,10 +57,13 @@ public final class LagNotifier {
             TickSleuth.LOGGER.debug("[TickSleuth] No OP online – lag not reported in chat (report is saved).");
             return;
         }
-        if (!event.manual()) {
-            lastNotifyNanos = now;
+        if (!event.loadingPhase()) {
+            // Ladephase: kurze Meldung, sperrt aber keine echte Lag-Meldung danach
+            if (!event.manual()) {
+                lastNotifyNanos = now;
+            }
+            remember(event, now);
         }
-        remember(event, now);
         for (ServerPlayer player : recipients) {
             {
                 // jede Meldung in der Sprache des Empfängers
@@ -119,8 +122,9 @@ public final class LagNotifier {
         var a = e.assessment();
         boolean client = "Client".equals(e.side());
         MutableComponent msg = Component.literal("[TickSleuth] ").withStyle(ChatFormatting.AQUA);
-        String head = L.tr(e.manual() ? "ticksleuth.chat.analysis_done" : "ticksleuth.chat.lag_detected", shortDetails(e));
-        msg.append(Component.literal(head).withStyle(ChatFormatting.RED));
+        String head = L.tr(e.loadingPhase() ? "ticksleuth.chat.loading_phase"
+                : e.manual() ? "ticksleuth.chat.analysis_done" : "ticksleuth.chat.lag_detected", shortDetails(e));
+        msg.append(Component.literal(head).withStyle(e.loadingPhase() ? ChatFormatting.YELLOW : ChatFormatting.RED));
         StringBuilder types = new StringBuilder();
         for (int i = 0; i < Math.min(3, a.lagTypes().size()); i++) {
             var l = a.lagTypes().get(i);
@@ -158,7 +162,7 @@ public final class LagNotifier {
                     : "") + ".").withStyle(ChatFormatting.GRAY));
             if (!top.actions().isEmpty()) {
                 String first = top.actions().get(0);
-                msg.append(Component.literal(" " + (first.length() > 110 ? first.substring(0, 107) + "…" : first)).withStyle(ChatFormatting.YELLOW));
+                msg.append(Component.literal(" " + L.shorten(first, 150)).withStyle(ChatFormatting.YELLOW));
             }
         }
         if (withCommandLink) {

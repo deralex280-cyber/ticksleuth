@@ -75,8 +75,13 @@ public final class ReportCompare {
         s.addProperty("baselineFps", num(ev, "baselineFps"));
         s.addProperty("typeName", str(ev, "typeName"));
         s.addProperty("ticksleuthVersion", version(r));
+        if (ev != null && ev.has("loadingPhaseSeconds")) {
+            s.addProperty("loadingPhaseSeconds", num(ev, "loadingPhaseSeconds"));
+        }
         if (as != null && as.has("health")) {
-            s.addProperty("health", as.get("health").getAsInt());
+            if (as.get("health").getAsInt() >= 0) { // -1 = nicht bewertet (Ladephase)
+                s.addProperty("health", as.get("health").getAsInt());
+            }
             s.add("healthNotes", as.get("healthNotes"));
             JsonArray types = new JsonArray();
             for (JsonElement e : arr(as, "lagTypes")) {
@@ -208,6 +213,11 @@ public final class ReportCompare {
         JsonArray w = new JsonArray();
         if (!eq(str(a, "side"), str(b, "side"))) {
             w.add(L.tr("ticksleuth.compare.w.side", str(a, "side"), str(b, "side")));
+        }
+        // 1.0.1: Messung in der Ladephase nach dem Weltbeitritt – Werte viel höher als im normalen Spiel
+        if (a.has("loadingPhaseSeconds") || b.has("loadingPhaseSeconds")) {
+            w.add(L.tr(a.has("loadingPhaseSeconds") && b.has("loadingPhaseSeconds") ? "ticksleuth.compare.w.loading_both"
+                    : a.has("loadingPhaseSeconds") ? "ticksleuth.compare.w.loading_before" : "ticksleuth.compare.w.loading_after"));
         }
         String ka = str(a, "kind");
         String kb = str(b, "kind");
