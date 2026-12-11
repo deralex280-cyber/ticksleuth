@@ -385,13 +385,16 @@ if (W) {
   }
   const g = W.worldgen;
   if (g && (g.features && g.features.length || g.structureStart && g.structureStart.length || g.structurePlace && g.structurePlace.length)) {
-    const wg = () => [{t: 'ID', v: x => x.id}, {t: 'Mod', v: x => x.modName}, {t: K('col_calls'), num: 1, v: x => x.calls},
+    // Spalte "in anderer Mod" nur, wenn eine Zeile Werte hat (ältere Berichte und reine Vanilla-Welten: nie)
+    const wg = rows => [{t: 'ID', v: x => x.id}, {t: 'Mod', v: x => x.modName}, {t: K('col_calls'), num: 1, v: x => x.calls},
       {t: K('col_cpu_total'), num: 1, v: x => x.totalMs, r: x => de(x.totalMs, 0)}, {t: K('col_server_thread'), num: 1, v: x => x.serverMs, r: x => de(x.serverMs, 0)},
-      {t: K('col_avg_ms'), num: 1, v: x => x.avgMs, r: x => de(x.avgMs)}, {t: K('col_max_ms'), num: 1, v: x => x.maxMs, r: x => de(x.maxMs)}];
+      {t: K('col_avg_ms'), num: 1, v: x => x.avgMs, r: x => de(x.avgMs)}, {t: K('col_max_ms'), num: 1, v: x => x.maxMs, r: x => de(x.maxMs)}].concat(
+      rows.some(x => x.foreignMs >= 1) ? [{t: K('col_foreign'), num: 1, v: x => x.foreignMs || 0,
+        r: x => x.foreignMs >= 1 ? de(x.foreignMs, 0) + ' · ' + (x.foreignMod || '?') : ''}] : []);
     content.push(el('h3', {}, K('worldgen_title', de(g.seconds, 0), de((g.samplerWorldgenThreadsMs || 0) / 1000 / Math.max(1, g.seconds), 1))));
-    if (g.features.length) content.push(el('b', {class: 'small'}, K('wg_features')), table(wg(), g.features, {filter: true, initial: [3, 'desc'], max: 200}));
-    if (g.structureStart.length) content.push(el('b', {class: 'small'}, K('wg_structure_start')), table(wg(), g.structureStart, {initial: [3, 'desc']}));
-    if (g.structurePlace.length) content.push(el('b', {class: 'small'}, K('wg_structure_place')), table(wg(), g.structurePlace, {initial: [3, 'desc']}));
+    if (g.features.length) content.push(el('b', {class: 'small'}, K('wg_features')), table(wg(g.features), g.features, {filter: true, initial: [3, 'desc'], max: 200}));
+    if (g.structureStart.length) content.push(el('b', {class: 'small'}, K('wg_structure_start')), table(wg(g.structureStart), g.structureStart, {initial: [3, 'desc']}));
+    if (g.structurePlace.length) content.push(el('b', {class: 'small'}, K('wg_structure_place')), table(wg(g.structurePlace), g.structurePlace, {initial: [3, 'desc']}));
   }
   if (W.entities && W.entities.length) {
     content.push(el('h3', {}, K('entities_title')), table([

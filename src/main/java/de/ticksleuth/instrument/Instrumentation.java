@@ -82,13 +82,15 @@ public final class Instrumentation {
         Object key = new Object();
         for (int i = 0; i < 200_000; i++) {
             long s = System.nanoTime();
-            d.add(Category.ENTITY, key, Object.class, System.nanoTime() - s);
+            long e = System.nanoTime();
+            d.add(Category.ENTITY, key, Object.class, e - s, e);
         }
         int n = 1_000_000;
         long start = System.nanoTime();
         for (int i = 0; i < n; i++) {
             long s = System.nanoTime();
-            d.add(Category.ENTITY, key, Object.class, System.nanoTime() - s);
+            long e = System.nanoTime();
+            d.add(Category.ENTITY, key, Object.class, e - s, e);
         }
         double perCall = (System.nanoTime() - start) / (double) n;
         nanosPerMeasurement = perCall + 15; // Zuschlag: Hook-Aufruf, volatile-Flag, Thread-Vergleich
@@ -213,15 +215,16 @@ public final class Instrumentation {
         if (ref == null || Thread.currentThread() != serverThread) {
             return;
         }
-        long nanos = System.nanoTime() - entityStart;
+        long end = System.nanoTime();
+        long nanos = end - entityStart;
         entityRef = null;
         Entity entity = event.getEntity();
         ProfileData d = data;
         if (entity == ref && d != null) {
-            d.add(Category.ENTITY, entity.getType(), entity.getClass(), nanos);
+            d.add(Category.ENTITY, entity.getType(), entity.getClass(), nanos, end);
             var dim = entity.level().dimension();
             d.addChunk(dim, entity.chunkPosition().toLong(), entity.getBlockY(), Category.ENTITY, entity.getType(), nanos);
-            d.addEntity(entity, dim, nanos);
+            d.addEntity(entity, dim, nanos, end);
         }
     }
 
@@ -295,11 +298,12 @@ public final class Instrumentation {
         if (ref == null || Thread.currentThread() != serverThread) {
             return;
         }
-        long nanos = System.nanoTime() - blockEntityStart;
+        long end = System.nanoTime();
+        long nanos = end - blockEntityStart;
         blockEntityRef = null;
         ProfileData d = data;
         if (ref == blockEntity && d != null) {
-            d.add(Category.BLOCK_ENTITY, blockEntity.getType(), blockEntity.getClass(), nanos);
+            d.add(Category.BLOCK_ENTITY, blockEntity.getType(), blockEntity.getClass(), nanos, end);
             Level level = blockEntity.getLevel();
             if (level != null) {
                 BlockPos pos = blockEntity.getBlockPos();
@@ -327,11 +331,12 @@ public final class Instrumentation {
         if (ref == null || Thread.currentThread() != serverThread) {
             return;
         }
-        long nanos = System.nanoTime() - randomTickStart;
+        long end = System.nanoTime();
+        long nanos = end - randomTickStart;
         randomTickRef = null;
         ProfileData d = data;
         if (ref == block && d != null) {
-            d.add(Category.BLOCK_RANDOM_TICK, block, block.getClass(), nanos);
+            d.add(Category.BLOCK_RANDOM_TICK, block, block.getClass(), nanos, end);
             d.addChunk(level.dimension(), ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4), pos.getY(), Category.BLOCK_RANDOM_TICK, block, nanos);
         }
     }
@@ -352,11 +357,12 @@ public final class Instrumentation {
         if (ref == null || Thread.currentThread() != serverThread) {
             return;
         }
-        long nanos = System.nanoTime() - scheduledTickStart;
+        long end = System.nanoTime();
+        long nanos = end - scheduledTickStart;
         scheduledTickRef = null;
         ProfileData d = data;
         if (ref == block && d != null) {
-            d.add(Category.BLOCK_SCHEDULED_TICK, block, block.getClass(), nanos);
+            d.add(Category.BLOCK_SCHEDULED_TICK, block, block.getClass(), nanos, end);
             d.addChunk(level.dimension(), ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4), pos.getY(), Category.BLOCK_SCHEDULED_TICK, block, nanos);
         }
     }
@@ -379,11 +385,12 @@ public final class Instrumentation {
         if (ref == null || Thread.currentThread() != serverThread) {
             return;
         }
-        long nanos = System.nanoTime() - fluidTickStart;
+        long end = System.nanoTime();
+        long nanos = end - fluidTickStart;
         fluidTickRef = null;
         ProfileData d = data;
         if (ref == fluid && d != null) {
-            d.add(Category.FLUID_TICK, fluid, fluid.getClass(), nanos);
+            d.add(Category.FLUID_TICK, fluid, fluid.getClass(), nanos, end);
             d.addChunk(level.dimension(), ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4), pos.getY(), Category.FLUID_TICK, fluid, nanos);
         }
     }

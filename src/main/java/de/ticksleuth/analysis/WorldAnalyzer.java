@@ -669,7 +669,9 @@ public final class WorldAnalyzer {
         }
         final Registry<PlacedFeature> fr = features;
         final Registry<Structure> sr = structures;
-        List<WorldAnalysis.WorldgenCost> f = costs(w.features, key -> {
+        // 1.0.1: GC-Pausen aus den längsten Einzelplatzierungen herausrechnen
+        long[] gc = de.ticksleuth.monitor.GcMonitor.pauseIntervals(w.startNanos, w.endNanos > 0 ? w.endNanos : System.nanoTime());
+        List<WorldAnalysis.WorldgenCost> f = costs(w.features, gc, key -> {
             if (key instanceof PlacedFeature pf) {
                 ResourceLocation id = fr != null ? fr.getKey(pf) : null;
                 if (id != null) {
@@ -685,8 +687,8 @@ public final class WorldAnalyzer {
             ResourceLocation id = key instanceof Structure st && sr != null ? sr.getKey(st) : null;
             return id != null ? id.toString() : null;
         };
-        List<WorldAnalysis.WorldgenCost> sp = costs(w.structurePlace, structureName);
-        List<WorldAnalysis.WorldgenCost> ss = costs(w.structureStart, structureName);
+        List<WorldAnalysis.WorldgenCost> sp = costs(w.structurePlace, gc, structureName);
+        List<WorldAnalysis.WorldgenCost> ss = costs(w.structureStart, gc, structureName);
         // Sampler: Mods auf den Worldgen-/Chunk-Threads (C2ME, Vanilla-Worker, sonstige "(Weltgenerierung)")
         Map<String, Double> samplerMods = new HashMap<>();
         double threadsMs = 0;
@@ -703,13 +705,14 @@ public final class WorldAnalyzer {
         samplerMods.entrySet().stream().sorted(Map.Entry.<String, Double>comparingByValue().reversed()).limit(15)
                 .forEach(e -> sortedMods.put(e.getKey(), e.getValue()));
         return new WorldAnalysis.WorldgenResult(seconds, WorldgenStats.featureHookSeen, f, sp, ss,
-                single(CHUNK_SAVE, w.chunkSave), single(CHUNK_LOAD, w.chunkLoad), sortedMods, threadsMs);
+                single(CHUNK_SAVE, w.chunkSave, gc), single(CHUNK_LOAD, w.chunkLoad, gc), sortedMods, threadsMs);
     }
 
-    private static List<WorldAnalysis.WorldgenCost> costs(Map<Object, WorldgenStats.Entry> map,
+    private static List<WorldAnalysis.WorldgenCost> costs(Map<Object, WorldgenStats.Entry> map, long[] gc,
                                                           java.util.function.Function<Object, String> namer) {
         Map<String, double[]> merged = new HashMap<>(); // id → {calls, total, server, max}
         Map<String, String> modOf = new HashMap<>();
+        Map<String, Map<String, Double>> foreign = new HashMap<>(); // id → (Mod-Anzeigename → ms im Code dieser Mod)
         for (WorldgenStats.Entry e : map.values()) {
             String id = null;
             try {
@@ -719,16 +722,26 @@ public final class WorldAnalyzer {
             }
             String name = id != null ? id : e.key.getClass().getSimpleName();
             double[] a = merged.computeIfAbsent(name, k -> new double[4]);
+            long max = de.ticksleuth.monitor.GcMonitor.withoutPauses(gc, e.maxNanos, e.maxEndNanos);
             a[0] += e.calls.sum();
-            a[1] += e.nanos.sum() / 1e6;
+            a[1] += (e.nanos.sum() - (e.maxNanos - max)) / 1e6;
             a[2] += e.serverNanos.sum() / 1e6;
-            a[3] = Math.max(a[3], e.maxNanos / 1e6);
+            a[3] = Math.max(a[3], max / 1e6);
             modOf.put(name, id != null && id.indexOf(':') > 0 ? ModResolver.byNamespace(id.substring(0, id.indexOf(':'))).displayName() : "?");
+            e.foreignBy.forEach((mod, ns) -> foreign.computeIfAbsent(name, k -> new HashMap<>())
+                    .merge(mod.displayName(), ns.sum() / 1e6, Double::sum));
         }
         List<WorldAnalysis.WorldgenCost> out = new ArrayList<>();
-        merged.forEach((k, a) -> out.add(new WorldAnalysis.WorldgenCost(k, modOf.get(k), (long) a[0], a[1], a[2],
-                a[0] > 0 ? a[1] / a[0] : 0, a[3])));
-        out.sort(Comparator.comparingDouble(WorldAnalysis.WorldgenCost::totalMs).reversed());
+        merged.forEach((k, a) -> {
+            Map<String, Double> fb = foreign.getOrDefault(k, Map.of());
+            double foreignMs = fb.values().stream().mapToDouble(Double::doubleValue).sum();
+            String foreignMod = fb.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
+            // Server-Anteil ist nicht GC-bereinigt (unbekannt, auf welchem Thread das Maximum lag) → höchstens die Gesamtzeit
+            out.add(new WorldAnalysis.WorldgenCost(k, modOf.get(k), (long) a[0], Math.max(0, a[1]), Math.min(a[2], Math.max(0, a[1])),
+                    a[0] > 0 ? Math.max(0, a[1]) / a[0] : 0, a[3], foreignMs, foreignMod));
+        });
+        // nach Gesamtzeit inklusive fremder Zeit – ein Feature, dessen Zeit fast nur eine andere Mod verursacht, bleibt mit Hinweis sichtbar
+        out.sort(Comparator.comparingDouble((WorldAnalysis.WorldgenCost c) -> c.totalMs() + c.foreignMs()).reversed());
         return List.copyOf(out.subList(0, Math.min(40, out.size())));
     }
 
@@ -736,10 +749,11 @@ public final class WorldAnalyzer {
     public static final String CHUNK_SAVE = "chunk_save";
     public static final String CHUNK_LOAD = "chunk_load";
 
-    private static WorldAnalysis.WorldgenCost single(String name, WorldgenStats.Entry e) {
+    private static WorldAnalysis.WorldgenCost single(String name, WorldgenStats.Entry e, long[] gc) {
         long calls = e.calls.sum();
-        double total = e.nanos.sum() / 1e6;
-        return new WorldAnalysis.WorldgenCost(name, "Minecraft (Vanilla)", calls, total, e.serverNanos.sum() / 1e6,
-                calls > 0 ? total / calls : 0, e.maxNanos / 1e6);
+        long max = de.ticksleuth.monitor.GcMonitor.withoutPauses(gc, e.maxNanos, e.maxEndNanos);
+        double total = (e.nanos.sum() - (e.maxNanos - max)) / 1e6;
+        return new WorldAnalysis.WorldgenCost(name, "Minecraft (Vanilla)", calls, total, Math.min(e.serverNanos.sum() / 1e6, total),
+                calls > 0 ? total / calls : 0, max / 1e6, 0, null);
     }
 }

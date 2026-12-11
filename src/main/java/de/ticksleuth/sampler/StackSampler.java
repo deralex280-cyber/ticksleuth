@@ -384,6 +384,13 @@ public final class StackSampler {
                 probeServerWaits(now);
                 checkCoverage(now);
             }
+            // 1.0.1: lange Feature-/Struktur-Platzierungen – wartet oder arbeitet der Thread gerade im Code einer anderen Mod?
+            if (anyServerSession()) {
+                long spent = WorldgenProbe.tick(MX, maxDepth);
+                if (spent > 0) {
+                    PROBE_NANOS.addAndGet(spent);
+                }
+            }
         } catch (Throwable t) {
             if (!probeErrorLogged) {
                 probeErrorLogged = true;

@@ -325,7 +325,9 @@ public final class WorldCommands {
             }
             send(src, Component.literal(String.format(Locale.ROOT, " %2d. %s", n, c.id())).withStyle(ChatFormatting.WHITE)
                     .append(Component.literal(L.tr("ticksleuth.cmd.world.wg_line", c.modName(), f1(c.totalMs()), c.calls(), f2(c.avgMs()), f1(c.maxMs()))
-                            + (c.serverMs() >= 0.1 ? L.tr("ticksleuth.cmd.world.wg_server", f1(c.serverMs())) : "")).withStyle(ChatFormatting.GRAY)));
+                            + (c.serverMs() >= 0.1 ? L.tr("ticksleuth.cmd.world.wg_server", f1(c.serverMs())) : "")
+                            + (c.foreignMs() >= 1 && c.foreignMod() != null ? L.tr("ticksleuth.cmd.world.wg_foreign", f1(c.foreignMs()), c.foreignMod()) : ""))
+                            .withStyle(ChatFormatting.GRAY)));
         }
     }
 

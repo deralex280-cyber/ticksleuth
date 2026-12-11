@@ -284,6 +284,14 @@ public final class WorldScanner {
     private static List<WorldScan.EntityInfo> describeEntities(ProfileData data) {
         int ticks = Math.max(1, data.spatialTicks); // Einzel-Entities nur in Ticks mit Ortsdaten erfasst
         List<ProfileData.EntityCost> list = new ArrayList<>(data.expensiveEntities().values());
+        // 1.0.1: eine GC-Pause in der längsten Messung einer Entity herausrechnen (vor dem Sortieren)
+        long[] gc = de.ticksleuth.monitor.GcMonitor.pauseIntervals(data.startNanos, System.nanoTime());
+        for (ProfileData.EntityCost e : list) {
+            long max = de.ticksleuth.monitor.GcMonitor.withoutPauses(gc, e.maxNanos, e.maxEndNanos);
+            e.nanos -= e.maxNanos - max;
+            e.maxNanos = max;
+            e.maxEndNanos = 0;
+        }
         list.sort(Comparator.comparingLong((ProfileData.EntityCost e) -> -e.nanos));
         List<WorldScan.EntityInfo> out = new ArrayList<>();
         for (ProfileData.EntityCost e : list) {

@@ -548,16 +548,32 @@ public final class Assessor {
             actions.add(L.tr("ticksleuth.problem.worldgen.view_distance", world.viewDistance(), VanillaSettings.serverViewDistance(env)));
         }
         Map<String, Double> byMod = new LinkedHashMap<>();
-        for (WorldAnalysis.WorldgenCost c : g.features()) {
-            byMod.merge(c.modName(), c.totalMs(), Double::sum);
-        }
-        for (WorldAnalysis.WorldgenCost c : g.structureStart()) {
-            byMod.merge(c.modName(), c.totalMs(), Double::sum);
+        // 1.0.1: Zeit im Code anderer Mods während einer Platzierung (Worldgen-Sonde) zählt zu der Mod, die sie verursacht
+        WorldAnalysis.WorldgenCost topForeign = null;
+        Map<String, Double> foreignByMod = new LinkedHashMap<>();
+        for (List<WorldAnalysis.WorldgenCost> list : List.of(g.features(), g.structureStart(), g.structurePlace())) {
+            for (WorldAnalysis.WorldgenCost c : list) {
+                if (list != g.structurePlace()) {
+                    byMod.merge(c.modName(), c.totalMs(), Double::sum);
+                }
+                if (c.foreignMs() > 0 && c.foreignMod() != null) {
+                    byMod.merge(c.foreignMod(), c.foreignMs(), Double::sum);
+                    foreignByMod.merge(c.foreignMod(), c.foreignMs(), Double::sum);
+                    if (topForeign == null || c.foreignMs() > topForeign.foreignMs()) {
+                        topForeign = c;
+                    }
+                }
+            }
         }
         List<String> top = byMod.entrySet().stream().sorted(Map.Entry.<String, Double>comparingByValue().reversed()).limit(4)
                 .map(e -> L.tr("ticksleuth.problem.worldgen.mod_seconds", e.getKey(), e.getValue() / 1000)).toList();
         if (!top.isEmpty()) {
             actions.add(L.tr("ticksleuth.problem.worldgen.top_mods", String.join(", ", top)));
+        }
+        double foreignTotal = topForeign != null ? foreignByMod.get(topForeign.foreignMod()) : 0;
+        if (topForeign != null && foreignTotal >= 100) {
+            actions.add(L.tr("ticksleuth.problem.worldgen.foreign", topForeign.foreignMod(), foreignTotal / 1000,
+                    topForeign.id(), topForeign.modName(), topForeign.foreignMod()));
         }
         double cores = g.samplerWorldgenThreadsMs() / 1000 / Math.max(0.001, g.seconds());
         out.add(new Problem("worldgen", L.tr("ticksleuth.problem.worldgen.title"), share >= 0.3 ? Light.CRITICAL : Light.WARN,

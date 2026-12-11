@@ -29,7 +29,7 @@ public abstract class PlacedFeatureMixin {
         if (!WorldgenStats.featureHookSeen) {
             WorldgenStats.featureHookSeen = true;
         }
-        WorldgenStats.start(WorldgenStats.FEATURE);
+        WorldgenStats.start(WorldgenStats.FEATURE, this);
     }
 
     @Inject(method = "placeWithBiomeCheck(Lnet/minecraft/world/level/WorldGenLevel;Lnet/minecraft/world/level/chunk/ChunkGenerator;Lnet/minecraft/util/RandomSource;Lnet/minecraft/core/BlockPos;)Z",

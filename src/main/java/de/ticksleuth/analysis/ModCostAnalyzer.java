@@ -337,13 +337,17 @@ public final class ModCostAnalyzer {
     private static List<TypeCost> resolveTypes(ProfileData data, int ticks) {
         List<TypeCost> types = new ArrayList<>();
         List<Class<?>> sampleClasses = new ArrayList<>();
+        // 1.0.1: GC-Pausen stecken in der längsten Einzelmessung, wenn sie hineinfielen ("Zombie 24,7 ms" war eine GC-Pause)
+        long[] gc = de.ticksleuth.monitor.GcMonitor.pauseIntervals(data.startNanos, data.endNanos > 0 ? data.endNanos : System.nanoTime());
         for (Category category : Category.values()) {
             for (TypeStats s : data.stats(category).values()) {
                 ResourceLocation key = registryKey(category, s.type);
                 String id = key != null ? key.toString() : s.sampleClass.getName();
                 ModKey mod = key != null ? ModResolver.byNamespace(key.getNamespace()) : ModResolver.byClassName(s.sampleClass.getName());
-                types.add(new TypeCost(id, category, mod, s.totalNanos / 1e6 / ticks, s.calls / (double) ticks,
-                        s.calls > 0 ? s.totalNanos / 1e3 / s.calls : 0, s.maxNanos / 1e6, List.of()));
+                long max = de.ticksleuth.monitor.GcMonitor.withoutPauses(gc, s.maxNanos, s.maxEndNanos);
+                long totalNanos = s.totalNanos - (s.maxNanos - max);
+                types.add(new TypeCost(id, category, mod, totalNanos / 1e6 / ticks, s.calls / (double) ticks,
+                        s.calls > 0 ? totalNanos / 1e3 / s.calls : 0, max / 1e6, List.of()));
                 sampleClasses.add(s.sampleClass);
             }
         }

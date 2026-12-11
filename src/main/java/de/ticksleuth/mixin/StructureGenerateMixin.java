@@ -45,7 +45,7 @@ public abstract class StructureGenerateMixin {
         if (!WorldgenStats.structureStartHookSeen) {
             WorldgenStats.structureStartHookSeen = true;
         }
-        WorldgenStats.start(WorldgenStats.STRUCTURE_START);
+        WorldgenStats.start(WorldgenStats.STRUCTURE_START, this);
     }
 
     @Inject(method = GENERATE, at = @At("RETURN"), require = 0)

@@ -273,13 +273,9 @@ public final class SamplerSession {
         if (label == null) {
             label = "in " + waiter.display();
         }
-        ModKey initiator = ModKey.MINECRAFT;
-        for (int i = Math.max(waiterIdx, 0); i < count; i++) {
-            if (frames[i].isModFrame() && !frames[i].passThrough()) {
-                initiator = frames[i].mod();
-                break;
-            }
-        }
+        // Auslösende Mod: wie beim Verursacher, Hüllen samt ihren Hilfsklassen sind Durchreiche (1.0.1)
+        int ii = Culprits.culprit(frames, Math.max(waiterIdx, 0), count, -1, null);
+        ModKey initiator = ii >= 0 ? frames[ii].mod() : ModKey.MINECRAFT;
         String key = label + '|' + waiter.display() + '|' + initiator.id();
         WaitAgg w = g.waits.computeIfAbsent(key, k -> new WaitAgg());
         w.label = label;
@@ -302,11 +298,7 @@ public final class SamplerSession {
             g.betweenBusyMs += weightMs;
         }
         // Eigene Zeit: erster Frame, der weder JDK noch Bibliothek ist (deren Zeit zählt zum Aufrufer)
-        int selfIdx = 0;
-        while (selfIdx < count - 1 && frames[selfIdx].mod().equals(ModKey.JAVA)
-                || selfIdx < count - 1 && frames[selfIdx].mod().equals(ModKey.LIBRARY)) {
-            selfIdx++;
-        }
+        int selfIdx = Culprits.selfIndex(frames, count);
         g.mod(frames[selfIdx].mod()).self += weightMs;
 
         // Gesamtzeit + teuerste Methoden (oberster Frame je Mod)
@@ -343,26 +335,24 @@ public final class SamplerSession {
         }
     }
 
+    /** Hüllen-Mods des gerade verarbeiteten Samples (nur unter dem Sitzungs-Lock benutzt). */
+    private final List<ModKey> wrapperScratch = new ArrayList<>(4);
+
     /** Bestimmt den Verursacher-Topf eines Arbeits-Samples und bucht die Zeit auf die Mod. */
     private String culpritBucket(Group g, FrameInfo[] frames, int count, int selfIdx, double weightMs) {
-        ModKey lastWrapper = null;
-        for (int i = 0; i < count; i++) {
-            FrameInfo f = frames[i];
-            if (f.isModFrame() && f.passThrough() && i > selfIdx) {
-                if (!f.mod().equals(lastWrapper)) {
-                    g.mod(f.mod()).wrapped += weightMs;
-                    lastWrapper = f.mod();
-                }
-                continue;
+        wrapperScratch.clear();
+        int c = Culprits.culprit(frames, 0, count, selfIdx, wrapperScratch);
+        for (int k = 0; k < wrapperScratch.size(); k++) {
+            g.mod(wrapperScratch.get(k)).wrapped += weightMs;
+        }
+        if (c >= 0) {
+            FrameInfo f = frames[c];
+            ModAgg m = g.mod(f.mod());
+            m.culprit += weightMs;
+            if (f.mixinMod() != null) {
+                m.viaMixin += weightMs;
             }
-            if (f.isModFrame()) {
-                ModAgg m = g.mod(f.mod());
-                m.culprit += weightMs;
-                if (f.mixinMod() != null) {
-                    m.viaMixin += weightMs;
-                }
-                return de.ticksleuth.i18n.Labels.MOD + f.mod().displayName();
-            }
+            return de.ticksleuth.i18n.Labels.MOD + f.mod().displayName();
         }
         int hit = -1;
         for (int i = 0; i < count && hit < 0; i++) {

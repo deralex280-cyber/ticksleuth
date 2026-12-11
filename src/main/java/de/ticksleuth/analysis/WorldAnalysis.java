@@ -150,9 +150,13 @@ public record WorldAnalysis(List<DimensionCost> dimensions, double dimensionsTot
     }
 
     /**
-     * @param serverMs davon auf dem Server-Thread (blockiert das Spiel direkt)
+     * @param serverMs   davon auf dem Server-Thread (blockiert das Spiel direkt)
+     * @param maxMs      längste einzelne Platzierung (ohne GC-Pausen und ohne Zeit im Code anderer Mods)
+     * @param foreignMs  1.0.1: Zeit im Code anderer Mods während dieser Platzierungen (nicht in totalMs) – z. B. ein Mixin,
+     *                   das sofort Nachbar-Chunks lädt; 0 = keine festgestellt
+     * @param foreignMod Anzeigename der Mod mit dem größten Teil von foreignMs oder null
      */
     public record WorldgenCost(String id, String modName, long calls, double totalMs, double serverMs, double avgMs,
-                               double maxMs) {
+                               double maxMs, double foreignMs, String foreignMod) {
     }
 }

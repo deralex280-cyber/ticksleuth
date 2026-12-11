@@ -94,6 +94,8 @@ public final class ProfileData {
         public long nanos;
         public long calls;
         public long maxNanos;
+        /** 1.0.1: Ende der längsten Messung (System.nanoTime) */
+        public long maxEndNanos;
 
         EntityCost(Entity entity, ResourceKey<Level> dimension) {
             this.entity = entity;
@@ -109,14 +111,15 @@ public final class ProfileData {
         }
     }
 
-    void add(Category category, Object type, Class<?> sampleClass, long nanos) {
+    /** @param endNanos System.nanoTime() am Ende der Messung (für die GC-Korrektur des Maximums) */
+    void add(Category category, Object type, Class<?> sampleClass, long nanos, long endNanos) {
         IdentityHashMap<Object, TypeStats> map = byCategory[category.ordinal()];
         TypeStats stats = map.get(type);
         if (stats == null) {
             stats = new TypeStats(type, sampleClass);
             map.put(type, stats);
         }
-        stats.add(nanos);
+        stats.add(nanos, endNanos);
     }
 
     void addLevel(ResourceKey<Level> dimension, long nanos, long preHandlerNanos, long postHandlerNanos) {
@@ -170,7 +173,7 @@ public final class ProfileData {
     }
 
     /** Verfolgt eine einzelne Entity, sobald ein Tick von ihr teuer war (dann alle weiteren Ticks). */
-    void addEntity(Entity entity, ResourceKey<Level> dimension, long nanos) {
+    void addEntity(Entity entity, ResourceKey<Level> dimension, long nanos, long endNanos) {
         if (!spatialTick) {
             return;
         }
@@ -186,6 +189,7 @@ public final class ProfileData {
         e.calls++;
         if (nanos > e.maxNanos) {
             e.maxNanos = nanos;
+            e.maxEndNanos = endNanos;
         }
     }
 

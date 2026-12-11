@@ -24,11 +24,16 @@ import de.ticksleuth.attribution.ModKey;
  *                    "verursacht" von dieser Mod, sondern als "umhüllt".
  * @param levelTickHook {@code EventHooks#fireLevelTickPre/Post}: darunter laufen die LevelTickEvent-Handler
  *                    aller Mods (Phase 6: Kosten der Dimensionen ohne Spieler)
+ * @param originalCall 1.0.1: MixinExtras-Brücke {@code mixinextras$bridge$…} – hier ruft eine Hülle
+ *                    ({@code @WrapOperation}/{@code @WrapMethod}) über {@code Operation#call} den ursprünglichen Code
+ *                    auf. Was darunter läuft, ist der umhüllte Originalcode; die Frames darüber bis zum Hüllen-Handler
+ *                    (Hilfsklassen der Mod, Lambdas) sind nur Durchreiche.
+ * @param synthetic   Lambda-Trampolin ({@code Klasse$$Lambda#call/run}) – der eigentliche Code steht im Frame darunter
  */
 public record FrameInfo(String display, String className, ModKey ownMod, ModKey mixinMod,
                         boolean waitPrimitive, boolean waitInfra, boolean idleMarker, boolean taskMarker,
                         boolean tickMarker, String subsystem, boolean genericSubsystem, String waitLabel,
-                        boolean passThrough, boolean levelTickHook) {
+                        boolean passThrough, boolean levelTickHook, boolean originalCall, boolean synthetic) {
 
     /** @return die verantwortliche Mod: bei Mixin-Code die Mixin-Mod, sonst die Mod der Klasse */
     public ModKey mod() {

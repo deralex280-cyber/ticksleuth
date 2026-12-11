@@ -115,6 +115,7 @@ public final class FrameResolver {
     private static FrameInfo compute(String rawClass, String method, String descriptor) {
         String cls = rawClass;
         int lambda = cls.indexOf("$$Lambda");
+        boolean synthetic = lambda > 0;
         if (lambda > 0) {
             cls = cls.substring(0, lambda);
         }
@@ -155,7 +156,20 @@ public final class FrameResolver {
         return new FrameInfo(simple + '#' + method, cls, own, mixin, waitPrimitive, waitInfra, idle, task, tick,
                 subsystem, generic, waitLabel(cls, method), passThrough,
                 cls.equals("net.neoforged.neoforge.event.EventHooks")
-                        && (method.equals("fireLevelTickPre") || method.equals("fireLevelTickPost")));
+                        && (method.equals("fireLevelTickPre") || method.equals("fireLevelTickPost")),
+                isOriginalCall(method), synthetic);
+    }
+
+    /**
+     * 1.0.1: MixinExtras erzeugt für jede {@code Operation} (das {@code original} einer {@code @WrapOperation}-/
+     * {@code @WrapMethod}-Hülle) eine synthetische Brückenmethode {@code mixinextras$bridge$<name>$<n>} in der Zielklasse
+     * (OperationUtils#generateSyntheticBridge, MixinExtras 0.5.5). Sie ist nicht als Mixin-Methode registriert und erscheint
+     * deshalb als Frame der Zielklasse – oft Vanilla. Ruft eine Hülle den Originalcode über eine Hilfsklasse auf (im Modpack:
+     * SmoothGui#wrap, ImmediatelyFast BatchingBuffers#runBatched), war bisher diese Hilfsklasse die "innerste Mod" und bekam
+     * das ganze Bildschirm- bzw. HUD-Rendern als verursacht.
+     */
+    static boolean isOriginalCall(String method) {
+        return method.startsWith("mixinextras$bridge$");
     }
 
     /**

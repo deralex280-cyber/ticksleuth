@@ -31,7 +31,7 @@ public abstract class StructureStartMixin {
         if (!WorldgenStats.structurePlaceHookSeen) {
             WorldgenStats.structurePlaceHookSeen = true;
         }
-        WorldgenStats.start(WorldgenStats.STRUCTURE_PLACE);
+        WorldgenStats.start(WorldgenStats.STRUCTURE_PLACE, ((StructureStart) (Object) this).getStructure());
     }
 
     @Inject(method = "placeInChunk(Lnet/minecraft/world/level/WorldGenLevel;Lnet/minecraft/world/level/StructureManager;Lnet/minecraft/world/level/chunk/ChunkGenerator;Lnet/minecraft/util/RandomSource;Lnet/minecraft/world/level/levelgen/structure/BoundingBox;Lnet/minecraft/world/level/ChunkPos;)V",

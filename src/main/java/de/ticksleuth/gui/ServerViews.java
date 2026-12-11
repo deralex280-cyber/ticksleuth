@@ -515,7 +515,8 @@ public final class ServerViews {
             t.row(List.of(c.id(), c.modName(), L.num(c.totalMs(), 0), L.num(c.serverMs(), 0), String.valueOf(c.calls()), f2(c.avgMs())),
                     List.of(c.id(), c.modName(), String.valueOf(c.totalMs()), String.valueOf(c.serverMs()), String.valueOf(c.calls()),
                             String.valueOf(c.avgMs())), c.serverMs() >= 100 ? View.GOLD : View.WHITE, null,
-                    L.tr("ticksleuth.gui.wg.longest", c.maxMs()));
+                    L.tr("ticksleuth.gui.wg.longest", c.maxMs()) + (c.foreignMs() >= 1 && c.foreignMod() != null
+                            ? " · " + L.tr("ticksleuth.gui.wg.foreign", c.foreignMs(), c.foreignMod()) : ""));
         }
         v.add(t.build());
     }

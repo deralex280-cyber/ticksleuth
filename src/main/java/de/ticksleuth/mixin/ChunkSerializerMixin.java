@@ -33,7 +33,7 @@ public abstract class ChunkSerializerMixin {
         if (!WorldgenStats.chunkSaveHookSeen) {
             WorldgenStats.chunkSaveHookSeen = true;
         }
-        WorldgenStats.start(WorldgenStats.CHUNK_SAVE);
+        WorldgenStats.start(WorldgenStats.CHUNK_SAVE, null);
     }
 
     @Inject(method = "write(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/chunk/ChunkAccess;)Lnet/minecraft/nbt/CompoundTag;",
@@ -49,7 +49,7 @@ public abstract class ChunkSerializerMixin {
         if (!WorldgenStats.chunkLoadHookSeen) {
             WorldgenStats.chunkLoadHookSeen = true;
         }
-        WorldgenStats.start(WorldgenStats.CHUNK_LOAD);
+        WorldgenStats.start(WorldgenStats.CHUNK_LOAD, null);
     }
 
     @Inject(method = "read(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/ai/village/poi/PoiManager;Lnet/minecraft/world/level/chunk/storage/RegionStorageInfo;Lnet/minecraft/world/level/ChunkPos;Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/world/level/chunk/ProtoChunk;",
